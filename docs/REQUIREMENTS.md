@@ -86,7 +86,18 @@ Lessons from the prototype, kept as rules:
 
 ### Placeholders, tokenizer, size
 
-- MUST keep the placeholder (slot) scheme in `docs/MODEL.md`: values that vary (devices, rooms, numbers) become `<ROOM_1>` in training and code swaps them back. Kept only if they shrink the vocabulary. Users can add values later without retraining.
+- MUST keep the placeholder marker scheme in `docs/MODEL.md` (`<NAME_1>` numbering, same value reuses its marker, fill afterwards), but find the values with the learned entity layer below instead of dictionary matching.
+
+### Entity layer (learned, on the board)
+
+The prototype found entities with hand-written rules (an email name parser, dictionary lists). Instead, the same model learns to tag them, so "Hi john" becomes "Hi <NAME_1>" for any name, chosen by the task.
+
+- MUST let `design` have the teacher propose the entity types for the task (for example NAME, TIME and AMOUNT for emails, or DEVICE and ROOM for smart home), each with a one-line description. The user may edit them in `spec.json`.
+- MUST have writers return each pair's entities as `[{"text": "john", "type": "NAME"}]`. Code finds each text in the input, then swaps the values for markers in the input and output. If a listed text is not in the input, the pair is dropped.
+- MUST train tagging in the same model, as a micro-Jev question type `entities`. A tag row is `[bos, <tag>, sep, input, sep, input]`. The input is given twice so the second copy sees the whole sentence, which a causal model otherwise cannot. At each token of the second copy, the target is a BIO tag token (`<O>`, `<B:NAME>`, `<I:NAME>`, ...). The loss is on those positions only, and words spelled as bytes are tagged per byte.
+- MUST mix tag rows into training for every task that has entity types: `generate` tasks with placeholders, and `decide` tasks that list an `entities` question (for example `product` in ticket triage).
+- MUST provide `c38_entities(&m, text, spans, max)` in C. It runs the tag pass and scores only the tag rows of the tied output layer, which costs less than a generated token. It merges B/I runs into spans. The existing marker and fill code then builds the slotted input, `c38_generate` runs, and the values go back in. No extra weights are needed; the extra cost is one prefill of twice the input length.
+- MUST report entity precision and recall in `eval`, and must have a parity test proving that Python and C give the same spans.
 - MUST keep the `wb1` tokenizer: specials 0-4, 256 byte ids, then whole-word pieces.
 - MUST size the model from the data: context from the 97th-percentile example length, about `150k + tokens/3` parameters (x1.5 for JSON), between 100k and 2M, grouped-query attention and an int8 KV cache, and it must fit an ESP32-S3 without PSRAM.
 
