@@ -1,0 +1,18 @@
+name: smart-home
+kind: generate
+description: |
+  The user talks to a home controller by text or voice. Turn each message into JSON:
+  {"actions":[{"target":"...","room":"...","action":"...","value":"..."}]}.
+  Targets are devices (light, fan, heater, tv, blinds, ...). Room is where the device is, or
+  "all" when none is said. Actions: on, off, open, close, set, increase, decrease. Value is a
+  number or percentage exactly as said, and is left out when there is none. A message may hold
+  several commands. Requests the controller cannot do, questions and chit-chat give
+  {"actions":[],"error":"unsupported"}.
+input_max: 120
+output_max: 200
+teacher:
+  base_url: https://openrouter.ai/api/v1      # or http://localhost:8000/v1 (vLLM, Ollama, ...)
+  model: qwen/qwen4-35b-a3b                   # self-hosted: Qwen/Qwen4-35B-A3B
+  api_key_env: OPENROUTER_API_KEY
+  price: [0.06, 0.36]     # $ per million input and output tokens, if the server reports no cost
+check: true

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from conftest import compile_c
+from conftest import RUNTIME, compile_c
 
 from corrigan38 import export, slots, tokenizer
 
@@ -101,7 +101,9 @@ def test_c_tokenizer_and_slots_match_python(tmp_path, run_c):
     table = slots.load(SLOT_SPECS)
     (tmp_path / "vocab.h").write_text(export.vocab_h(tok, [], slots_used=True))
     (tmp_path / "slots.h").write_text(export.slots_h(table))
-    binary = compile_c(Path(__file__).parent / "c" / "text_main.c", tmp_path / "text", tmp_path)
+    binary = compile_c(
+        Path(__file__).parent / "c" / "text_main.c", tmp_path / "text", RUNTIME, tmp_path
+    )
     lines = run_c(binary, stdin="\n".join(CORPUS) + "\n").split("\n")
     for k, text in enumerate(CORPUS):
         ids, decoded, slotted, filled = lines[4 * k : 4 * k + 4]

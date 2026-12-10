@@ -1,0 +1,19 @@
+name: ticket-triage
+kind: decide
+description: |
+  Read one customer support message for a software company and answer two questions about it.
+questions:
+  - id: team
+    type: choice
+    instructions: Which team should handle this message?
+    options: [billing, technical, account, sales, other]
+  - id: urgent
+    type: yes_no
+    instructions: Is this an outage, lost money, a security problem or an angry customer?
+input_max: 160
+teacher:
+  base_url: https://openrouter.ai/api/v1      # or http://localhost:8000/v1 (vLLM, Ollama, ...)
+  model: qwen/qwen4-35b-a3b                   # self-hosted: Qwen/Qwen4-35B-A3B
+  api_key_env: OPENROUTER_API_KEY
+  price: [0.06, 0.36]     # $ per million input and output tokens, if the server reports no cost
+check: true

@@ -1,10 +1,18 @@
 """Export stage: C headers for the model, vocabulary and placeholders, plus a sketch."""
 
 import itertools
+import shutil
 import textwrap
+from pathlib import Path
 
+from . import runner, sizing
+from .prepare import option_piece, question_piece
+from .project import Project, best_run
 from .slots import MAX_PER_TYPE, Slots
 from .tokenizer import Tokenizer
+
+RUNTIME = Path(__file__).parent / "runtime"
+SKETCH_FILES = ("c38_infer.h", "c38_tok.h", "c38_slots.h", "c38_answer.h", "corrigan38.ino")
 
 
 def c_string(text: str) -> str:
@@ -109,3 +117,65 @@ static const struct {{
 }};
 #endif
 """
+
+
+def question_table(model: runner.Runner) -> list[dict]:
+    table = []
+    for question in model.task["questions"]:
+        tokens = [model.tok.index[option_piece(option)] for option in question["options"]]
+        token = model.tok.index[question_piece(question["id"])]
+        table.append({**question, "token": token, "option_tokens": tokens})
+    return table
+
+
+def readme(task: dict, config: dict, flash: int, run: str) -> str:
+    return f"""# {task["name"]}
+
+A {sizing.parameters(config) // 1000}k-parameter ternary transformer made by corrigan38 \
+(run {run}).
+
+| Memory | Bytes |
+|---|---|
+| Flash for the model (`model.h`) | {flash:,} |
+| RAM for the workspace (`C38_WS_BYTES`) | {sizing.workspace_bytes(config):,} |
+
+## Try it on this computer
+
+    cc -O2 pc.c -o pc -lm
+    echo "your input" | ./pc
+
+## Flash an ESP32
+
+1. Open `corrigan38/corrigan38.ino` in the Arduino IDE with the esp32 boards package.
+2. Pick your board (ESP32 or ESP32-S3) and upload.
+3. Open the Serial Monitor at 115200 baud, set it to Newline, and type an input.
+
+The board prints the answer and its speed in tokens per second. The ESP32-C3 works too, but it
+has no floating-point unit, so it is several times slower.
+
+## Use it in your own firmware
+
+Copy the files in `corrigan38/` into your project and call
+`c38_answer(text, answer, sizeof answer)` from `c38_answer.h`. For one question of a decide
+model, call `c38_decide(&c38_m, "question id", text, probs)` after the first `c38_answer`.
+"""
+
+
+def export(project: Project) -> Path:
+    run = best_run(project)
+    blob = (run / "model.bin").read_bytes()
+    model = runner.load(project, run)
+    out = project.path("export")
+    sketch = out / "corrigan38"
+    sketch.mkdir(parents=True, exist_ok=True)
+    questions = question_table(model) if project.task["kind"] == "decide" else []
+    (sketch / "model.h").write_text(model_h(blob, model.model.config))
+    (sketch / "vocab.h").write_text(vocab_h(model.tok, questions, model.table is not None))
+    if model.table:
+        (sketch / "slots.h").write_text(slots_h(model.table))
+    for name in SKETCH_FILES:
+        shutil.copy(RUNTIME / name, sketch / name)
+    shutil.copy(RUNTIME / "pc.c", out / "pc.c")
+    (out / "README.md").write_text(readme(project.task, model.model.config, len(blob), run.name))
+    print(f"wrote {out} from run {run.name}")
+    return out

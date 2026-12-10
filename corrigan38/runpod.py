@@ -1,0 +1,142 @@
+"""Train on one RunPod GPU pod: create it, upload the trainer and data, follow the log, download
+the model, and always delete the pod."""
+
+import base64
+import os
+import secrets
+import time
+from pathlib import Path
+
+import httpx
+
+from . import net
+
+API = "https://rest.runpod.io/v1"
+IMAGE = "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime"
+GPUS = [
+    "NVIDIA RTX A4000",
+    "NVIDIA RTX A4500",
+    "NVIDIA RTX 4000 Ada Generation",
+    "NVIDIA RTX 2000 Ada Generation",
+    "NVIDIA L4",
+    "NVIDIA RTX A5000",
+    "NVIDIA GeForce RTX 3090",
+    "NVIDIA GeForce RTX 4090",
+]
+BOOT = "import base64,os;exec(base64.b64decode(os.environ['C38_BOOT']))"
+POLL_SECONDS = 10
+START_MINUTES = 8
+
+
+def create_pod(key: str, token: str, max_min: float) -> dict:
+    server = (Path(__file__).parent / "pod.py").read_bytes()
+    env = {
+        "C38_BOOT": base64.b64encode(server).decode(),
+        "C38_TOKEN": token,
+        "C38_MAX_MIN": str(max_min),
+    }
+    body = {
+        "name": "corrigan38",
+        "imageName": IMAGE,
+        "computeType": "GPU",
+        "gpuCount": 1,
+        "gpuTypeIds": GPUS,
+        "gpuTypePriority": "availability",
+        "containerDiskInGb": 20,
+        "volumeInGb": 0,
+        "ports": ["8000/http"],
+        "dockerStartCmd": ["python", "-c", BOOT],
+        "env": env,
+    }
+    return net.request("POST", f"{API}/pods", key, "RunPod", json=body).json()
+
+
+def delete_pod(key: str, pod_id: str) -> None:
+    try:
+        net.request("DELETE", f"{API}/pods/{pod_id}", key, "RunPod")
+    except SystemExit as error:
+        raise SystemExit(
+            f"could not delete pod {pod_id}: delete it by hand at "
+            f"https://www.runpod.io/console/pods ({error})"
+        ) from error
+
+
+def wait_until_up(base: str) -> None:
+    deadline = time.time() + START_MINUTES * 60
+    while time.time() < deadline:
+        try:
+            if net.http.get(f"{base}/ping", timeout=10).status_code == 200:
+                return
+        except httpx.TransportError:
+            pass  # the pod's proxy refuses connections until the server listens
+        time.sleep(POLL_SECONDS)
+    raise SystemExit(f"the pod did not start within {START_MINUTES} minutes; try again later")
+
+
+def follow(base: str, token: str, deadline: float, spent) -> dict:
+    since = 0
+    while True:
+        status = net.request("GET", f"{base}/log", token, "pod", params={"since": since}).json()
+        for line in status["lines"]:
+            print(line, flush=True)
+        since += len(status["lines"])
+        if not status["running"]:
+            return status
+        if time.time() > deadline or spent():
+            print("time or cost cap reached: keeping the best model so far")
+            return status
+        time.sleep(POLL_SECONDS)
+
+
+def run_on_pod(
+    base: str, token: str, run: Path, uploads: dict, args: list[str], deadline, spent
+) -> None:
+    wait_until_up(base)
+    for name, path in uploads.items():
+        net.request("POST", f"{base}/upload/{name}", token, "pod", content=path.read_bytes())
+    net.request("POST", f"{base}/start", token, "pod", json={"args": args})
+    status = follow(base, token, deadline, spent)
+    if "model.bin" not in status["files"]:
+        raise SystemExit("training on the pod produced no model; its log is above")
+    run.mkdir(parents=True, exist_ok=True)
+    for name in status["files"]:
+        (run / name).write_bytes(net.request("GET", f"{base}/file/{name}", token, "pod").content)
+    if "result.json" not in status["files"]:
+        (run / "result.json").write_text('{"done": false}')
+
+
+def train_on_pod(
+    run: Path, data: Path, args: list[str], init: Path | None, max_min: float, max_cost: float
+) -> None:
+    key = os.environ.get("RUNPOD_API_KEY")
+    if not key:
+        raise SystemExit("RUNPOD_API_KEY is not set (see .env.example)")
+    uploads = {"train.py": Path(__file__).parent / "train.py", "train.json": data}
+    pod_args = [
+        "--data",
+        "train.json",
+        "--out",
+        "out",
+        *args,
+        "--max-min",
+        str(max(1, max_min - 10)),
+    ]
+    if init:
+        uploads["init.pt"] = init
+        pod_args += ["--init", "init.pt"]
+    token = secrets.token_hex(16)
+    started = time.time()
+    pod = create_pod(key, token, max_min)
+    per_hour = float(pod.get("costPerHr") or 0)
+    print(f"pod {pod['id']} created at ${per_hour}/hour")
+
+    def cost() -> float:
+        return (time.time() - started) / 3600 * per_hour
+
+    try:
+        base = f"https://{pod['id']}-8000.proxy.runpod.net"
+        deadline = started + max_min * 60
+        run_on_pod(base, token, run, uploads, pod_args, deadline, lambda: cost() >= max_cost)
+    finally:
+        delete_pod(key, pod["id"])
+        print(f"pod deleted after {(time.time() - started) / 60:.0f} min, about ${cost():.3f}")

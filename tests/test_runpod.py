@@ -1,0 +1,86 @@
+import threading
+from http.server import ThreadingHTTPServer
+
+import httpx
+import pytest
+
+from corrigan38 import net, pod, runpod
+
+
+class FakeRunPod:
+    def __init__(self, fail_start: bool = False):
+        self.fail_start = fail_start
+        self.requests: list[tuple[str, str]] = []
+        self.polls = 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        self.requests.append((request.method, path))
+        if request.url.host == "rest.runpod.io":
+            created = {"id": "pod1", "costPerHr": 0.36}
+            return httpx.Response(200, json=created if request.method == "POST" else {})
+        if path == "/start" and self.fail_start:
+            return httpx.Response(400, json={"error": "bad"})
+        if path == "/log":
+            self.polls += 1
+            running = self.polls < 2
+            status = {
+                "lines": [f"poll {self.polls}"],
+                "running": running,
+                "files": [] if running else ["model.bin", "result.json"],
+            }
+            return httpx.Response(200, json=status)
+        if path.startswith("/file/"):
+            return httpx.Response(200, content=b"C381" if path.endswith("bin") else b"{}")
+        return httpx.Response(200, json={})
+
+
+@pytest.fixture
+def fake_pod(monkeypatch, tmp_path):
+    monkeypatch.setenv("RUNPOD_API_KEY", "test-key")
+    monkeypatch.setattr(runpod.time, "sleep", lambda seconds: None)
+    data = tmp_path / "train.json"
+    data.write_text("{}")
+    return data
+
+
+def use(monkeypatch, fake: FakeRunPod) -> None:
+    monkeypatch.setattr(net, "http", httpx.Client(transport=httpx.MockTransport(fake)))
+
+
+def test_trains_downloads_and_deletes_the_pod(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod()
+    use(monkeypatch, fake)
+    runpod.train_on_pod(tmp_path / "run", fake_pod, ["--steps", "5"], None, 30, 1.0)
+    assert (tmp_path / "run" / "model.bin").read_bytes() == b"C381"
+    assert fake.requests[0] == ("POST", "/v1/pods")
+    assert fake.requests[-1] == ("DELETE", "/v1/pods/pod1")
+    assert ("POST", "/upload/train.json") in fake.requests
+
+
+def test_the_pod_is_deleted_when_training_fails(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod(fail_start=True)
+    use(monkeypatch, fake)
+    with pytest.raises(SystemExit):
+        runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert fake.requests[-1] == ("DELETE", "/v1/pods/pod1")
+
+
+def test_pod_server_runs_the_trainer(monkeypatch, tmp_path):
+    monkeypatch.setattr(pod, "ROOT", tmp_path)
+    monkeypatch.setattr(pod, "TOKEN", "secret")
+    monkeypatch.setattr(pod, "training", {})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), pod.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    trainer = b"import os\nos.makedirs('out')\nopen('out/model.bin', 'wb').write(b'C381')\n"
+    try:
+        assert httpx.get(f"{base}/log").status_code == 401
+        net.request("POST", f"{base}/upload/train.py", "secret", "pod", content=trainer)
+        net.request("POST", f"{base}/start", "secret", "pod", json={"args": []})
+        pod.training["process"].wait(30)
+        status = net.request("GET", f"{base}/log", "secret", "pod").json()
+        assert status == {"lines": [], "running": False, "files": ["model.bin"]}
+        assert net.request("GET", f"{base}/file/model.bin", "secret", "pod").content == b"C381"
+    finally:
+        server.shutdown()

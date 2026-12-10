@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from conftest import compile_c
+from conftest import RUNTIME, compile_c
 
 from corrigan38 import reference, sizing, train
 
@@ -36,7 +36,9 @@ def test_torch_matches_numpy_reference(tmp_path, kv):
 @pytest.mark.parametrize("kv", [2, 1])
 def test_c_runtime_matches_numpy_reference(tmp_path, run_c, kv):
     _, config = random_model(tmp_path / "model.bin", kv)
-    binary = compile_c(Path(__file__).parent / "c" / "model_main.c", tmp_path / "model_main")
+    binary = compile_c(
+        Path(__file__).parent / "c" / "model_main.c", tmp_path / "model_main", RUNTIME
+    )
     lines = run_c(binary, str(tmp_path / "model.bin"), *map(str, PROMPT)).splitlines()
     model = reference.load((tmp_path / "model.bin").read_bytes())
     logits, _ = reference.prompt_logits(model, PROMPT)
