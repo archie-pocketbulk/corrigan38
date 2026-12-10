@@ -1,6 +1,7 @@
 """Run model.bin with numpy only. The C runtime is tested against this, and eval and run use it."""
 
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -19,7 +20,7 @@ class Model:
     frequencies: np.ndarray
 
 
-def reader(blob: bytes, offset: int):
+def reader(blob: bytes, offset: int) -> Callable[[type, int], np.ndarray]:
     def take(dtype, count: int) -> np.ndarray:
         nonlocal offset
         array = np.frombuffer(blob, dtype=dtype, count=count, offset=offset)
@@ -85,7 +86,9 @@ def new_cache(model: Model) -> dict:
     return {"k": np.zeros(shape, F32), "v": np.zeros(shape, F32)}
 
 
-def attention(model: Model, cache: dict, layer: int, qkv: np.ndarray, pos: int, kv8: bool):
+def attention(
+    model: Model, cache: dict, layer: int, qkv: np.ndarray, pos: int, kv8: bool
+) -> np.ndarray:
     c = model.config
     H, KV, d = c["H"], c["KV"], c["d"]
     hd = d // H

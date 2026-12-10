@@ -27,6 +27,10 @@ questions:
   - id: urgent
     type: yes_no
     instructions: Does this need attention today?
+  # - id: product         # optional: the model also finds these values in the text
+  #   type: entities
+  #   instructions: Every product the message names.
+  #   types: [PRODUCT]
 """
 
 

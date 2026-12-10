@@ -45,6 +45,9 @@ def test_pipeline_with_fake_teacher(tmp_path, fake_teacher, example):
     assert len(checked) == len(pairs)
     assert json.loads(task.path("runs", "1", "eval.json").read_text())["held_out"] > 0
     pc = compile_c(task.path("export", "pc.c"), tmp_path / "pc")
+    as_cpp = ["c++", "-x", "c++", "-std=gnu++17", "-fsyntax-only", "-Wall", "-Wextra", "-Werror"]
+    cpp = subprocess.run([*as_cpp, task.path("export", "pc.c")], capture_output=True, text=True)
+    assert cpp.returncode == 0, cpp.stderr
     model = runner.load(task, project.best_run(task))
     expected = [runner.answer(model, text) for text in INPUTS]
     lines = "\n".join(INPUTS) + "\n"

@@ -30,7 +30,7 @@ def closing_index(text: str, start: int) -> int:
     return -1
 
 
-def extract_json(text: str):
+def extract_json(text: str) -> dict | list:
     """The first JSON value in a reply, past code fences and trailing commas. An array that was
     cut off keeps its complete objects."""
     text = text.replace("```json", "").replace("```", "")
