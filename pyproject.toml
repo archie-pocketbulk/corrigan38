@@ -1,0 +1,27 @@
+[project]
+name = "corrigan38"
+version = "0.1.0"
+description = "Distil a large open model into a tiny ternary transformer that runs on an ESP32."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["numpy", "torch", "pyyaml", "httpx"]
+
+[project.scripts]
+corrigan38 = "corrigan38.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 99
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

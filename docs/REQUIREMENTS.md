@@ -1,0 +1,144 @@
+# corrigan38 requirements
+
+Extracted from the `microLlm` prototype (root email LLM, `forge/`, `esp-builder/`), which proved the ideas but grew three copies of everything. This file is the scope for the clean rewrite. MUST is v1, SHOULD is v1 if it stays small, WON'T is out.
+
+## Goal
+
+Describe a task in plain words, get a tiny model that runs offline on an ESP32. A large open model (the teacher) writes and checks the training data, a GPU trains a 1.58-bit (ternary) transformer, and the repo exports plain C for the board.
+
+Two kinds of model, one architecture:
+
+| Kind | In | Out | Example |
+|---|---|---|---|
+| `generate` (micro LLM) | short text | short text or JSON | "turn off the kitchen light at 10pm" -> `{"actions":[...]}` |
+| `decide` (micro-Jev) | short text plus a question id | a typed answer with probabilities, one forward pass, no sampling | support message + `team` -> `billing 0.91, technical 0.06, ...`; + `urgent` -> `yes 0.97` |
+
+`decide` copies the idea of TypeSafe's Jev decision model at ESP32 size: a fixed set of typed questions (`yes_no` or `choice`) asked about one input, each answered with probabilities. One model answers every question of a task. Jev itself is never called; the teacher LLM labels the data.
+
+## Users
+
+Developers with: an OpenRouter key or a self-hosted OpenAI-compatible server; a GPU of their own or a RunPod key; an ESP32 board and the Arduino IDE or ESP-IDF.
+
+## Pipeline
+
+A project is a folder. Each stage reads files, writes files, can be rerun alone, and resumes where it stopped.
+
+```
+corrigan38 new my-task                 # my-task/task.yaml from a template
+corrigan38 design my-task              # teacher writes spec.json: briefs, valid outputs, rules, edge cases (user may edit)
+corrigan38 generate my-task --n 5000   # teacher writes data/pairs.jsonl, every pair filtered
+corrigan38 check my-task               # judge scores each label, low scores dropped (optional)
+corrigan38 prepare my-task             # placeholders, tokenizer, split, model size -> data/train.json
+corrigan38 train my-task [--runpod]    # -> runs/<n>/model.bin
+corrigan38 eval my-task                # held-out accuracy and the misses
+corrigan38 improve my-task             # misses -> targeted data -> train again (SHOULD)
+corrigan38 export my-task              # -> export/: C headers, Arduino sketch, PC test program
+corrigan38 run my-task "some input"    # try the model on the PC
+```
+
+### task.yaml
+
+```yaml
+name: smart-home
+kind: generate            # or decide
+description: |
+  Turn each message into JSON: {"actions":[{"target":"...","action":"...","value":"..."}]} ...
+questions:                # decide only
+  - id: team
+    type: choice
+    instructions: Which team should handle this message?
+    options: [billing, technical, account, sales, other]
+  - id: urgent
+    type: yes_no
+    instructions: Is this an outage, lost money, a security problem or an angry customer?
+input_max: 160            # characters
+output_max: 200           # generate only
+teacher:
+  base_url: https://openrouter.ai/api/v1      # or http://localhost:8000/v1 (vLLM, Ollama, llama.cpp, LM Studio)
+  model: qwen/qwen4-35b-a3b                   # verify the id; self-hosted: Qwen/Qwen4-35B-A3B
+  api_key_env: OPENROUTER_API_KEY
+check: true               # teacher re-checks each label
+```
+
+## Requirements
+
+### Teacher
+
+- MUST talk to any OpenAI-compatible `/chat/completions` endpoint: base URL, model, key from an env var. Default teacher is Qwen4-35B-A3B (Apache-2.0, open weights since 2026-12-04, 3B active parameters, so one GPU can self-host it).
+- MUST NOT call Jev or any other paid decision API. The teacher writes, labels and checks all data.
+- MUST let `check` ask the teacher, in batches, whether each label is right, and drop the pairs it rejects (writers make labelling mistakes that format checks miss).
+- SHOULD, for `decide` tasks, label each input several times (`--votes k`) and store the vote shares as soft labels, so the model learns uncertainty, not only the top answer.
+- MUST run requests concurrently (configurable, default 16), retry 429 and 5xx with backoff, and stop at once on 401, 402 or 403 with a clear message.
+- MUST count tokens and cost per stage, print them, and stop at `--max-cost`.
+- MUST read keys from env vars or a `.env` file only, and ship a `.env.example` listing every variable (`OPENROUTER_API_KEY`, `RUNPOD_API_KEY`, and the self-host base URL and model) with a one-line note each. Keys never go into project files, logs or exports.
+
+### Data
+
+Lessons from the prototype, kept as rules:
+
+- MUST let the teacher design the generator from `task.yaml`: 8-14 writer briefs, 8-14 valid outputs that use every JSON key, categories with weights, input styles, edge cases, output rules, banned regexes. The user may edit `spec.json` before generating.
+- MUST filter every pair: length limits, exact duplicates, near duplicates (same sentence with only values swapped, a few per shape), banned regexes, output parses as JSON when the valid outputs are JSON, JSON keys only from the valid outputs, `decide` answers present for every question and only from its options.
+- MUST show writers a sample of already accepted inputs so parallel calls stop writing the same message (31k of 78k were duplicates without this).
+- MUST give rare situations (questions, negation, corrections, missing parts, unsupported, off topic, typos, one-word inputs) a small fixed share (about 3% each) and ordinary inputs most of the data. Steering by ratio made the prototype call ordinary requests unsupported.
+- MUST generate concrete values (numbers, times, names) in code where possible, not from prompt examples: examples leak ("kayak" ended up in 2% of emails).
+- MUST add typo, capitalisation, filler-word and punctuation noise to inputs in code during `prepare`. It is free and typos were the top failure.
+- MUST append to `pairs.jsonl` as batches arrive, so a crash or `--max-cost` stop loses nothing and the next run continues.
+
+### Placeholders, tokenizer, size
+
+- MUST keep the placeholder (slot) scheme in `docs/MODEL.md`: values that vary (devices, rooms, numbers) become `<ROOM_1>` in training and code swaps them back. Kept only if they shrink the vocabulary. Users can add values later without retraining.
+- MUST keep the `wb1` tokenizer: specials 0-4, 256 byte ids, then whole-word pieces.
+- MUST size the model from the data: context from the 97th-percentile example length, about `150k + tokens/3` parameters (x1.5 for JSON), between 100k and 2M, grouped-query attention and an int8 KV cache, and it must fit an ESP32-S3 without PSRAM.
+
+### Training
+
+- MUST be one standalone file (`train.py`, torch and numpy only) that runs on CPU, any CUDA GPU or a pod. It supports `--init` to continue from earlier weights, `--max-min` as a time cap, keeps the best checkpoint by validation loss, and logs progress as JSON lines.
+- MUST train `decide` models with one row per (input, question): the prompt is a question token plus the input, the loss is on the answer token only, and it uses soft-label cross-entropy when vote shares exist. Each question and each option is one vocabulary token.
+- MUST run locally by default. `--runpod` creates one pod on a cheap 16-24 GB card, uploads the trainer and data, streams the log, downloads `model.bin`, and always deletes the pod (try/finally plus the time cap).
+- MUST include a self-test: exporter output equals an independent numpy forward pass.
+
+### Model and runtime
+
+- MUST keep the architecture and arithmetic in `docs/MODEL.md`: ternary `{-1,0,+1}` matrices packed 4 per byte, int8 activations, int8 embedding tied to the output, RMSNorm, RoPE, SwiGLU, GQA, int8 KV cache. Rename the file magic and every C prefix to corrigan38 names (`c38_`), update `docs/MODEL.md` to match, and keep the byte layout.
+- MUST ship the C runtime as C99 headers (`c38_infer.h`, `c38_tok.h`, `c38_slots.h`): no malloc, no file I/O, one static workspace with a compile-time size macro, weights read from flash in place.
+- MUST provide `c38_generate` (greedy or top-k) and `c38_decide` (given a question and the input, softmax over that question's option tokens at the first output position, so each answer costs one pass). The export has a generated table of questions, types and options, so firmware can call `c38_decide(&m, "urgent", text, probs)`.
+- MUST target ESP32 and ESP32-S3. The ESP32-C3 has no FPU: it must work, and the README must say it is several times slower.
+
+### Export
+
+- MUST write `export/` with `model.h` (aligned const array), `vocab.h`, `slots.h` when used, the runtime headers, an Arduino sketch that reads a line from Serial and prints the answer and tokens per second, a `pc.c` that runs the same code on a desktop, and a short README with flash and RAM sizes.
+
+### Quality and verification
+
+- MUST test offline, without keys, in under 2 minutes on a laptop CPU: tokenizer, slots, filters, sizing, a fake-teacher end-to-end run with a tiny CPU training run, and export.
+- MUST prove that PyTorch, the numpy reference and the C runtime agree (same greedy output, logits within tolerance). The C is compiled on the host in the tests.
+- MUST prove the Python and C tokenizer and slots agree on a fixed corpus.
+- SHOULD have `improve`: evaluate, send misses and an optional user note to the teacher, generate targeted pairs, retrain from the weights, keep the best round.
+- SHOULD report "clean" metrics with the caveat the prototype found: surface checks overstate quality about twofold, so read a sample by hand or with the judge.
+
+### Examples
+
+- MUST ship `examples/smart-home` (`generate`, JSON output, placeholders) and `examples/ticket-triage` (`decide`, with the `team` choice and `urgent` yes/no questions shown above).
+
+## Won't (dropped from the prototype)
+
+Calls to Jev or any decision API, browser apps (SvelteKit `forge/`, `esp-builder/`), in-browser training (TF.js) and WebLLM, the WASM, AVX2 and relaxed-SIMD email engine with its web demo and profiler, Cloudflare functions and the leaderboard, the experts, router and field-extractor pipelines, the learned splitter and schedule parser, adapters, ORPO, the Enron/spaCy path, the notebook-to-script sync, ESP32 speed estimates (the sketch prints the real figure), `explore/`, `gemini/` and `.backup_before_quality_pass/`.
+
+The email writer becomes possible as a `generate` task, but its hand-tuned name parser is not ported.
+
+## Reference in the prototype (read for logic, do not copy the style)
+
+| Topic | Files in `/Users/archie/code/microLlm` |
+|---|---|
+| Model spec | `esp-builder/docs/MODEL.md` |
+| Trainer, exporter, numpy reference | `esp-builder/agent/forge_train.py` |
+| C runtime | `esp-builder/runtime/forge_infer.h`, `forge_tok.h`, `forge_slots.h` |
+| Tokenizer, slots | `esp-builder/src/lib/core/tokenizer.ts`, `slots.ts`, `spec.ts` |
+| Sizing | `esp-builder/src/lib/builder/size.ts`, `src/lib/core/spec.ts` |
+| Prompts, generation loop, filters | `esp-builder/src/lib/gen/prompts.ts`, `generator.ts`, `shape.ts`, `behaviours.ts`, `parse.ts` |
+| Typed-question idea (not the API calls) | `esp-builder/src/lib/llm/jev.ts` |
+| Improve loop | `esp-builder/src/lib/builder/holes.ts`, `gen/generator.ts` (`planFix`) |
+| Export bundle, Arduino sketch | `esp-builder/src/lib/export/files.ts`, `cvocab.ts`, `cslots.ts` |
+| RunPod | `scripts/train/runpod_train.py` (pod + ssh), `esp-builder/agent/pod_server.py` |
+| Example tasks | `esp-builder/src/lib/examples.ts` |
+| Data lessons | `README.md` (v2-v5 and quality audit sections), `esp-builder/README.md` |
