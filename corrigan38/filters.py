@@ -1,0 +1,180 @@
+"""Reading the teacher's JSON and the fixed checks every generated pair must pass."""
+
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+WORD = re.compile(r"[a-z0-9]+")
+
+
+def closing_index(text: str, start: int) -> int:
+    opener = text[start]
+    closer = "]" if opener == "[" else "}"
+    depth, in_string, escaped = 0, False, False
+    for i in range(start, len(text)):
+        c = text[i]
+        if escaped:
+            escaped = False
+        elif in_string and c == "\\":
+            escaped = True
+        elif c == '"':
+            in_string = not in_string
+        elif not in_string and c in (opener, closer):
+            depth += 1 if c == opener else -1
+            if depth == 0:
+                return i
+    return -1
+
+
+def extract_json(text: str):
+    """The first JSON value in a reply, past code fences and trailing commas. An array that was
+    cut off keeps its complete objects."""
+    text = text.replace("```json", "").replace("```", "")
+    starts = [i for i in (text.find("["), text.find("{")) if i >= 0]
+    if not starts:
+        raise ValueError("no JSON in the reply")
+    start = min(starts)
+    end = closing_index(text, start)
+    body = text[start : end + 1]
+    if end < 0 and text[start] == "[":
+        body = text[start : text.rfind("}") + 1] + "]"
+    elif end < 0:
+        raise ValueError("the reply was cut off")
+    return json.loads(re.sub(r",\s*([\]}])", r"\1", body))
+
+
+def parse_pairs(text: str) -> list[dict]:
+    value = extract_json(text)
+    if isinstance(value, dict):
+        value = value.get("pairs") or value.get("examples") or []
+    return [p for p in value if isinstance(p, dict) and isinstance(p.get("input"), str)]
+
+
+def normalise(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def json_paths(value, prefix: str = "$") -> set[str]:
+    paths = set()
+    if isinstance(value, list):
+        paths.add(prefix + "[]")
+        for item in value:
+            paths |= json_paths(item, prefix + "[]")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            paths.add(f"{prefix}.{key}")
+            paths |= json_paths(item, f"{prefix}.{key}")
+    return paths
+
+
+def allowed_paths(outputs: list[str]) -> set[str] | None:
+    """The JSON key paths of the valid outputs, or None when they are not mostly JSON."""
+    parsed = []
+    for output in outputs:
+        try:
+            parsed.append(json.loads(output))
+        except json.JSONDecodeError:
+            continue
+    if not parsed or len(parsed) * 2 < len(outputs):
+        return None
+    return set().union(*(json_paths(value) for value in parsed))
+
+
+def shape_of(text: str, output) -> str:
+    """The input with numbers and output values blanked: the same sentence with a value swapped
+    has the same shape."""
+    values = set(WORD.findall(json.dumps(output).lower()))
+    words = WORD.findall(text.lower())
+    return " ".join("#" if re.search(r"\d", w) else "<v>" if w in values else w for w in words)
+
+
+def shape_cap(shape: str) -> int:
+    words = len(shape.split())
+    return 3 * (8 if words <= 3 else 2 if words <= 6 else 1)
+
+
+def canonical_answers(output, questions: list[dict]) -> dict | None:
+    if not isinstance(output, dict):
+        return None
+    answers = {}
+    for question in questions:
+        given = str(output.get(question["id"], "")).strip().lower()
+        matches = [option for option in question["options"] if option.lower() == given]
+        if not matches:
+            return None
+        answers[question["id"]] = matches[0]
+    return answers
+
+
+def output_problem(output, task: dict, banned: list, allowed: set | None) -> str | None:
+    if not isinstance(output, str) or not output.strip():
+        return "empty output"
+    if len(output) > task["output_max"]:
+        return "output too long"
+    if CONTROL.search(output):
+        return "control characters"
+    if any(pattern.search(output) for pattern in banned):
+        return "banned pattern"
+    if allowed is None:
+        return None
+    try:
+        paths = json_paths(json.loads(output))
+    except json.JSONDecodeError:
+        return "invalid JSON"
+    return "unknown JSON key" if paths - allowed else None
+
+
+@dataclass
+class Filter:
+    task: dict
+    banned: list = field(default_factory=list)
+    allowed: set | None = None
+    inputs: set = field(default_factory=set)
+    shapes: Counter = field(default_factory=Counter)
+
+    def problem(self, pair: dict) -> str | None:
+        text = pair["input"].strip()
+        if not text:
+            return "empty input"
+        if len(text) > self.task["input_max"]:
+            return "input too long"
+        if CONTROL.search(text):
+            return "control characters"
+        if self.task["kind"] == "decide":
+            answers = canonical_answers(pair.get("output"), self.task["questions"])
+            return None if answers else "answer missing or not an option"
+        return output_problem(pair.get("output"), self.task, self.banned, self.allowed)
+
+    def admit(self, pair: dict) -> str | None:
+        """Why the pair is rejected, or None. An admitted pair is tidied and remembered."""
+        if self.task["kind"] == "generate" and isinstance(pair.get("output"), dict | list):
+            pair["output"] = json.dumps(pair["output"], ensure_ascii=False)
+        why = self.problem(pair)
+        if why:
+            return why
+        pair["input"] = pair["input"].strip()
+        if self.task["kind"] == "decide":
+            pair["output"] = canonical_answers(pair["output"], self.task["questions"])
+        elif self.allowed is not None:
+            compact = json.loads(pair["output"])
+            pair["output"] = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+        shape = shape_of(pair["input"], pair["output"])
+        if normalise(pair["input"]) in self.inputs:
+            return "duplicate input"
+        if self.shapes[shape] >= shape_cap(shape):
+            return "near duplicate"
+        self.inputs.add(normalise(pair["input"]))
+        self.shapes[shape] += 1
+        return None
+
+
+def make_filter(task: dict, spec: dict, existing: list[dict]) -> Filter:
+    outputs = spec.get("outputs", [])
+    banned = [re.compile(pattern, re.I) for pattern in spec.get("banned", [])]
+    gate = Filter(task, banned, allowed_paths(outputs) if task["kind"] == "generate" else None)
+    for pair in existing:
+        gate.inputs.add(normalise(pair["input"]))
+        gate.shapes[shape_of(pair["input"], pair["output"])] += 1
+    return gate
