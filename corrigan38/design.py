@@ -4,6 +4,7 @@ import json
 import re
 
 from . import prompts
+from .entities import MAX_TYPES
 from .filters import extract_json
 from .llm import Meter, teacher
 from .project import Project
@@ -24,29 +25,13 @@ def weighted(items, text_key: str) -> list[dict]:
     return out
 
 
-def list_values(values) -> list[dict]:
-    out = []
-    for value in values or []:
-        canonical = str(value if isinstance(value, str) else value.get("canonical", "")).strip()
-        forms = [] if isinstance(value, str) else strings(value.get("forms"))
-        if canonical:
-            spellings = {canonical.lower(), *(form.lower() for form in forms)}
-            out.append({"canonical": canonical, "forms": sorted(spellings)})
-    return out
-
-
-def clean_slots(items) -> list[dict]:
-    slots: list[dict] = []
+def clean_entities(items) -> list[dict]:
+    types: list[dict] = []
     for item in items if isinstance(items, list) else []:
         name = re.sub(r"[^A-Z0-9]", "", str(item.get("name", "")).upper())
-        kinds = [slot["kind"] for slot in slots]
-        if not re.fullmatch(r"[A-Z][A-Z0-9]*", name) or name in (s["name"] for s in slots):
-            continue
-        if item.get("kind") == "number" and "number" not in kinds:
-            slots.append({"name": name, "kind": "number"})
-        elif item.get("kind") == "list" and list_values(item.get("values")):
-            slots.append({"name": name, "kind": "list", "values": list_values(item["values"])})
-    return slots[:5]
+        if re.fullmatch(r"[A-Z][A-Z0-9]*", name) and name not in (t["name"] for t in types):
+            types.append({"name": name, "description": str(item.get("description", ""))})
+    return types[:MAX_TYPES]
 
 
 def matches_any(pattern: str, outputs: list[str]) -> bool:
@@ -69,7 +54,7 @@ def clean_spec(raw: dict, task: dict) -> dict:
         "rules": strings(raw.get("rules")),
         # a pattern that matches the design's own valid outputs would reject the asked-for format
         "banned": [p for p in strings(raw.get("banned")) if not matches_any(p, outputs)],
-        "slots": clean_slots(raw.get("slots")) if generate else [],
+        "entities": clean_entities(raw.get("entities")) if generate else [],
     }
     if not spec["writers"] or not spec["categories"]:
         raise ValueError("the design has no usable writers or categories")
@@ -92,6 +77,6 @@ def design(project: Project, meter: Meter) -> None:
             problem = error
             continue
         path.write_text(json.dumps(spec, indent=1, ensure_ascii=False))
-        print(f"wrote {path}: {len(spec['writers'])} writers, {len(spec['slots'])} slots")
+        print(f"wrote {path}: {len(spec['writers'])} writers, entities {spec['entities']}")
         return
     raise SystemExit(f"the teacher's design could not be read after 3 tries: {problem}")

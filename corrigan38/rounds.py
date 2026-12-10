@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import prompts, runner, runpod, train
 from .check import check
+from .entities import locate
 from .filters import allowed_paths, extract_json, make_filter, output_problem
 from .generate import generate
 from .llm import Meter, teacher
@@ -87,32 +88,50 @@ def score(model: runner.Runner, pair: dict, spec: dict) -> tuple[list[dict], boo
     return [{"input": pair["input"], "expected": pair["output"], "got": got}], clean
 
 
+def entity_counts(model: runner.Runner, pair: dict) -> tuple[int, int, int]:
+    """Right, found and expected entity spans for one held-out pair."""
+    if not model.tag:
+        return 0, 0, 0
+    expected = set(locate(pair["input"], pair.get("entities") or [], model.entities) or [])
+    found = set(runner.find_entities(model, pair["input"]))
+    return len(found & expected), len(found), len(expected)
+
+
+def measure(project: Project, run: Path, limit: int) -> dict:
+    model = runner.load(project, run)
+    spec = project.spec()
+    heldout = read_jsonl(project.path("data", "heldout.jsonl"))[:limit]
+    scored = [score(model, pair, spec) for pair in heldout]
+    misses = [miss for pair_misses, _ in scored for miss in pair_misses]
+    per_pair = len(project.task["questions"]) if project.task["kind"] == "decide" else 1
+    right, found, expected = map(
+        sum, zip(*(entity_counts(model, p) for p in heldout), strict=True)
+    )
+    entities = {"precision": right / max(found, 1), "recall": right / max(expected, 1)}
+    return {
+        "run": run.name,
+        "held_out": len(heldout),
+        "accuracy": 1 - len(misses) / (len(heldout) * per_pair),
+        "clean": sum(clean for _, clean in scored) / len(heldout),
+        "entities": entities if model.tag else None,
+        "misses": misses,
+    }
+
+
 def evaluate(project: Project, limit: int = 500) -> dict:
     run = latest_run(project)
     path = run / "eval.json"
-    if path.exists():
-        report = json.loads(path.read_text())
-    else:
-        model = runner.load(project, run)
-        spec = project.spec()
-        heldout = read_jsonl(project.path("data", "heldout.jsonl"))[:limit]
-        scored = [score(model, pair, spec) for pair in heldout]
-        misses = [miss for pair_misses, _ in scored for miss in pair_misses]
-        per_pair = len(project.task["questions"]) if project.task["kind"] == "decide" else 1
-        answers = len(heldout) * per_pair
-        report = {
-            "run": run.name,
-            "held_out": len(heldout),
-            "accuracy": 1 - len(misses) / answers,
-            "clean": sum(clean for _, clean in scored) / len(heldout),
-            "misses": misses,
-        }
-        path.write_text(json.dumps(report, indent=1, ensure_ascii=False))
+    if not path.exists():
+        path.write_text(json.dumps(measure(project, run, limit), indent=1, ensure_ascii=False))
+    report = json.loads(path.read_text())
     print(
         f"run {run.name}: {report['accuracy']:.1%} right on {report['held_out']} held-out inputs"
     )
     if project.task["kind"] == "generate":
         print(f"clean: {report['clean']:.1%} ({CAVEAT})")
+    if report["entities"]:
+        found = report["entities"]
+        print(f"entities: precision {found['precision']:.1%}, recall {found['recall']:.1%}")
     for miss in report["misses"][:10]:
         print(f"  {miss['input']!r}\n    got      {miss['got']}\n    expected {miss['expected']}")
     return report

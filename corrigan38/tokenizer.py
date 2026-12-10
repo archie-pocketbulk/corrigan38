@@ -26,14 +26,22 @@ class Tokenizer:
     def V(self) -> int:
         return PIECE0 + len(self.pieces)
 
-    def encode(self, text: str) -> list[int]:
-        ids = []
+    def encode_offsets(self, text: str) -> tuple[list[int], list[int]]:
+        """The ids, and the byte offset in text where each one starts."""
+        ids, starts, offset = [], [], 0
         for piece in split(text):
+            data = piece.encode()
             if piece in self.index:
                 ids.append(self.index[piece])
+                starts.append(offset)
             else:
-                ids.extend(BYTE0 + byte for byte in piece.encode())
-        return ids
+                ids.extend(BYTE0 + byte for byte in data)
+                starts.extend(range(offset, offset + len(data)))
+            offset += len(data)
+        return ids, starts
+
+    def encode(self, text: str) -> list[int]:
+        return self.encode_offsets(text)[0]
 
     def decode(self, ids: list[int]) -> str:
         data = bytearray()

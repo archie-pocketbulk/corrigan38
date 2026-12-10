@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import reference, slots
+from .entities import Span, spans_of, tag_pieces, tag_prompt, token_ranges
 from .prepare import option_piece, question_piece
 from .project import Project
 from .tokenizer import Tokenizer
@@ -15,18 +16,28 @@ class Runner:
     task: dict
     model: reference.Model
     tok: Tokenizer
-    table: slots.Slots | None
+    entities: list[str]
+    tag: str | None
 
 
 def load(project: Project, run: Path) -> Runner:
     saved = json.loads(project.path("data", "tokenizer.json").read_text())
-    table = slots.load(project.spec()["slots"]) if saved["slots"] else None
     model = reference.load((run / "model.bin").read_bytes())
-    return Runner(project.task, model, Tokenizer(saved["pieces"]), table)
+    tok = Tokenizer(saved["pieces"])
+    return Runner(project.task, model, tok, saved["entities"], saved["tag"])
+
+
+def find_entities(runner: Runner, text: str) -> list[Span]:
+    ids, ranges = token_ranges(runner.tok, text)
+    n = min(len(ids), (runner.model.config["T"] - 3) // 2)
+    prompt = tag_prompt(ids[:n], runner.tok.index[runner.tag])
+    tag_ids = [runner.tok.index[piece] for piece in tag_pieces(runner.entities)]
+    return spans_of(reference.tags(runner.model, prompt, n + 4, tag_ids), ranges[:n])
 
 
 def generate_text(runner: Runner, text: str) -> str:
-    slotted, values = slots.extract(runner.table, text) if runner.table else (text, {})
+    spans = find_entities(runner, text) if runner.tag else []
+    slotted, values = slots.mark(text, spans, runner.entities)
     prompt = runner.tok.prompt(slotted, limit=runner.model.config["T"] - 1)
     reply = runner.tok.decode_field(reference.generate(runner.model, prompt))
     return slots.fill(reply, values)
@@ -47,9 +58,21 @@ def top(probs: dict[str, float]) -> str:
     return max(probs, key=probs.__getitem__)
 
 
+def entity_text(runner: Runner, text: str, spans: list[Span]) -> str:
+    data = text.encode()
+    found = [
+        f'{runner.entities[kind]} "{data[s:e].decode(errors="replace")}"' for kind, s, e in spans
+    ]
+    return "; ".join(found) or "none"
+
+
 def answer(runner: Runner, text: str) -> str:
     """The same text c38_answer writes on the board."""
     if runner.task["kind"] == "generate":
         return generate_text(runner, text)
     decided = decide_all(runner, text).items()
-    return ", ".join(f"{qid}: {top(probs)} {probs[top(probs)]:.2f}" for qid, probs in decided)
+    parts = [f"{qid}: {top(probs)} {probs[top(probs)]:.2f}" for qid, probs in decided]
+    if runner.tag:
+        spans = find_entities(runner, text)
+        parts.append(f"{runner.task['entity_question']['id']}: {entity_text(runner, text, spans)}")
+    return ", ".join(parts)

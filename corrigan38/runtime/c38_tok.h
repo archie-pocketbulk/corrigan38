@@ -95,39 +95,57 @@ static inline int c38__find_piece(const char *s, size_t n)
     return -1;
 }
 
-static inline int c38_encode(const char *text, int *ids, int max)
+/* the ids of text; when starts is not NULL, starts[i] is where id i begins in text and
+ * starts[n] where the last one ends */
+static inline int c38__encode(const char *text, int *ids, int *starts, int max)
 {
+    const char *s = text;
     int n = 0;
-    while (*text && n < max) {
-        const char *end = c38__piece_end(text);
-        const int id = c38__find_piece(text, (size_t)(end - text));
-        if (id >= 0)
-            ids[n++] = id;
-        for (const char *c = text; id < 0 && c < end && n < max; c++)
-            ids[n++] = C38_BYTE0 + (unsigned char)*c;
-        text = end;
+    while (*s && n < max) {
+        const char *end = c38__piece_end(s);
+        const int id = c38__find_piece(s, (size_t)(end - s));
+        const int count = id < 0 ? (int)(end - s) : 1;
+        for (int k = 0; k < count && n < max; k++) {
+            if (starts) {
+                starts[n] = (int)(s - text) + k;
+                starts[n + 1] = id < 0 ? starts[n] + 1 : (int)(end - text);
+            }
+            ids[n++] = id < 0 ? C38_BYTE0 + (unsigned char)s[k] : id;
+        }
+        s = end;
     }
     return n;
+}
+
+static inline int c38_encode(const char *text, int *ids, int max)
+{
+    return c38__encode(text, ids, NULL, max);
+}
+
+/* " " + input, cut to fit C38_INPUT_MAX */
+static inline const char *c38__spaced(const char *input, char *text)
+{
+    size_t length = strlen(input);
+    if (length > C38_INPUT_MAX - 2)
+        length = C38_INPUT_MAX - 2;
+    text[0] = ' ';
+    memcpy(text + 1, input, length);
+    text[length + 1] = 0;
+    return text;
 }
 
 /* [bos, sep, question (if >= 0), " " + input, body]; at most max ids */
 static inline int c38__prompt(int question, const char *input, int *ids, int max)
 {
     char text[C38_INPUT_MAX];
-    size_t length = strlen(input);
     int n = 0;
     if (max < 4)
         return 0;
-    if (length > sizeof text - 2)
-        length = sizeof text - 2;
-    text[0] = ' ';
-    memcpy(text + 1, input, length);
-    text[length + 1] = 0;
     ids[n++] = 1;
     ids[n++] = 3;
     if (question >= 0)
         ids[n++] = question;
-    n += c38_encode(text, ids + n, max - n - 1);
+    n += c38_encode(c38__spaced(input, text), ids + n, max - n - 1);
     ids[n++] = 4;
     return n;
 }
@@ -162,6 +180,82 @@ static inline int c38_decode_field(const int *ids, int n, char *out, int max)
     memmove(out, out + 1, (size_t)w);
     return w - 1;
 }
+
+#ifdef C38_NTAGS
+#define C38_MAX_SPANS 16
+
+/* an entity: its type in c38_entity_type and its bytes in the input */
+typedef struct {
+    int type, start, length;
+} c38_span;
+
+static inline int c38__best_tag(const c38_model *m)
+{
+    int best = 0;
+    float best_score = c38__score(m, c38_tag_tokens[0]);
+    for (int t = 1; t < C38_NTAGS; t++) {
+        const float score = c38__score(m, c38_tag_tokens[t]);
+        if (score > best_score) {
+            best = t;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
+/* the tag of a token that starts with the byte first: white space is O, and the tail of a UTF-8
+ * character continues the open span */
+static inline int c38__tag_of(const c38_model *m, int first, const c38_span *spans, int count,
+                              int open)
+{
+    if (c38__is_space(first))
+        return 0;
+    if ((first & 0xC0) != 0x80)
+        return c38__best_tag(m);
+    return open ? 2 * spans[count - 1].type + 2 : 0;
+}
+
+/* adds one token's tag (0 O, 2t+1 B, 2t+2 I) to the spans; returns the new count */
+static inline int c38__merge(c38_span *spans, int count, int max, int tag, int start, int end,
+                             int *open)
+{
+    const int type = (tag - 1) / 2;
+    if (tag > 0 && tag % 2 == 0 && *open && spans[count - 1].type == type) {
+        spans[count - 1].length = end - spans[count - 1].start;
+        return count;
+    }
+    *open = tag > 0 && count < max;
+    if (*open)
+        spans[count++] = (c38_span){type, start, end - start};
+    return count;
+}
+
+/* finds the entities in text: one pass over [bos, tag, sep, text, sep, text] that scores only
+ * the tag rows at the second copy; writes up to max spans and returns how many. White space
+ * tokens are always O, and the tail of a UTF-8 character goes with its first byte. */
+static inline int c38_entities(c38_model *m, const char *text, c38_span *spans, int max)
+{
+    static char spaced[C38_INPUT_MAX];
+    static int ids[C38_INPUT_MAX], starts[C38_INPUT_MAX + 1];
+    const int n = c38__encode(c38__spaced(text, spaced), ids, starts, (m->T - 3) / 2);
+    const int head[3] = {m->bos, C38_TAG_TOKEN, m->sep};
+    int pos = 0, count = 0, open = 0;
+    for (int i = 0; i < 3; i++)
+        c38__hidden(m, head[i], pos++);
+    for (int i = 0; i < n; i++)
+        c38__hidden(m, ids[i], pos++);
+    c38__hidden(m, m->sep, pos++);
+    for (int i = 0; i < n; i++) {
+        const int start = starts[i], end = starts[i + 1];
+        const int word = end - start > 1 && !c38__is_space(spaced[start + 1]);
+        const int skip = spaced[start] == ' ' && word;
+        c38__hidden(m, ids[i], pos++);
+        const int tag = c38__tag_of(m, (unsigned char)spaced[start + skip], spans, count, open);
+        count = c38__merge(spans, count, max, tag, start + skip - 1, end - 1, &open);
+    }
+    return count;
+}
+#endif
 
 #ifdef C38_NQUESTIONS
 /* answers one question of a decide model: fills probs in the order of the question's options and

@@ -11,7 +11,7 @@ The input and the output are each encoded with one leading space.
 
 A `generate` sequence is `[bos, sep, ...input..., body, ...output..., eos]`. Generation feeds `[bos, sep, ...input..., body]` and samples until `eos` or `T`.
 
-A `decide` sequence is `[bos, sep, question, ...input..., body, answer, eos]`. `question` is the piece `[id]` of one of the task's questions and `answer` is the piece ` option` of one of its options (a `yes_no` question has the options `yes` and `no`). Both are always single pieces. A decision feeds `[bos, sep, question, ...input..., body]` and takes the softmax over the logits of that question's option tokens: one pass, no sampling. Training puts the loss on the answer token only.
+A `decide` sequence is `[bos, sep, question, ...input..., body, answer, eos]` for each `yes_no` or `choice` question. `question` is the piece `[id]` of one of the task's questions and `answer` is the piece ` option` of one of its options (a `yes_no` question has the options `yes` and `no`). Both are always single pieces. A decision feeds `[bos, sep, question, ...input..., body]` and takes the softmax over the logits of that question's option tokens: one pass, no sampling. Training puts the loss on the answer token only.
 
 ## Weights
 * Embedding `E`: int8 `[V][d]` with a float32 scale per row `s[v]`; the float embedding is `E[v][j] * s[v]`. The output head is the same matrix (tied).
@@ -58,11 +58,20 @@ RAM: one workspace, `C38_WS_BYTES_FOR(V, d, L, ffn, T, KV, hd)` in `c38_infer.h`
 `4*(2*L*T*KV + 5d + 2*KV*hd + 3ffn + T + V + hd) + max(d, ffn) + 2*L*T*KV*hd + 4` bytes:
 the int8 key/value cache with one float scale per token and head, plus the activation vectors. `corrigan38/sizing.py` uses the same formulas and the tests check both against the C.
 
-## Placeholders (optional, `generate` tasks)
-A project may swap the words that change between examples for markers such as `<DEVICE_1>`, `<ROOM_1>`, `<NUMBER_1>`. The model only ever sees and writes the markers; the surrounding code extracts the real values before the model runs and puts them back afterwards. The tokenizer treats `<NAME_k>` (optionally preceded by a space) as one piece.
-* A **list slot** has values, each with a *canonical* spelling (how it is written in the answer) and *forms* (spellings that may appear in the input). A **number slot** matches digits with an optional decimal part, standing alone. Only the first number slot is used.
-* Extraction scans the input left to right. At a word boundary it tries every form, longest first (ASCII case-insensitive), then numbers. The match must end at a word boundary (a word character is a letter, digit, underscore, or any non-ASCII byte). Existing `<NAME_k>` markers are left alone.
-* A value gets the next free index of its slot type (`k = 1, 2, 3`) the first time it appears; the same value reuses its marker. A value beyond the third of its type stays literal.
-* The answer to a training pair is rewritten with the SAME values. A slot value in the answer that the input did not have stays literal.
-* Filling replaces `<NAME_k>` in the model's reply with the stored value (the canonical spelling for list slots, the digits as typed for numbers). Unknown markers stay as written.
-`corrigan38/runtime/c38_slots.h` and `corrigan38/slots.py` implement exactly this; `tests/test_text.py` checks they agree.
+## Entities (learned tagging)
+A task may name entity types (`NAME`, `ROOM`, ...; at most 5). The same model then learns to find them, with no extra weights. The tag pieces are `<O>`, then `<B:TYPE>` and `<I:TYPE>` for each type in order; tag number `0` is O, `2t+1` is B and `2t+2` is I of type `t`.
+
+A tag sequence is `[bos, tag, sep, ...input..., sep, ...input..., eos]`, where `tag` is the piece `<tag>` (generate tasks) or `[id]` of the task's `entities` question (decide tasks), and the input is encoded with one leading space, twice. The second copy can see the whole first copy, so a causal model tags with context from both sides. Training puts the loss on the second copy only: at the position of each of its tokens, a softmax over the tag pieces' logits with that token's tag as the target. `eos` is never learned; it only lets the last token have a logit. Words spelled as bytes are tagged per byte. The input is cut to `(T - 3) / 2` tokens.
+
+Each token covers bytes of the input: its own bytes, minus the leading space of a word piece. A token that is only white space is always O. The tail bytes of a UTF-8 character (`10xxxxxx`) take the I tag of the open span, or O when none is open, so a span never splits a character. Spans are built left to right: B starts a span; I extends the open span when it has the same type and otherwise starts one; O closes it.
+
+`c38_entities` runs the tag sequence and, at the second copy, scores only the tag rows of the tied output layer, so tagging costs one prefill of about twice the input. `corrigan38/entities.py` and `reference.tags` do the same in Python; `tests/test_entities.py` checks that both give the same spans.
+
+Training data: the teacher lists each pair's entities as `{"text", "type"}`. Code finds every whole-word occurrence of each text in the input (ASCII case-insensitive; a word character is a letter, a digit or a non-ASCII byte; longer texts first). A pair is dropped when a text is not in the input, when a span cuts through a token, or when it holds a white space token.
+
+## Placeholders (`generate` tasks with entities)
+The model only ever sees and writes markers such as `<DEVICE_1>`, `<ROOM_1>`; the surrounding code finds the values with the tag pass, swaps them for markers before the model runs and puts them back afterwards. The tokenizer treats `<NAME_k>` (optionally preceded by a space) as one piece.
+* Spans are replaced left to right. A value (its exact bytes) gets the next free index of its type (`k = 1, 2, 3`) the first time it appears; the same value reuses its marker. A value beyond the third of its type stays literal.
+* The answer to a training pair is rewritten with the same markers: each value of the input, matched as a whole word and ASCII case-insensitive, becomes its marker. A value the input did not have stays literal.
+* Filling replaces `<NAME_k>` in the model's reply with the value as written in the input. Unknown markers stay as written.
+`corrigan38/runtime/c38_slots.h` and `corrigan38/slots.py` implement exactly this; `tests/test_entities.py` checks they agree.

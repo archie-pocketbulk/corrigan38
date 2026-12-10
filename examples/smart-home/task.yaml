@@ -8,6 +8,7 @@ description: |
   number or percentage exactly as said, and is left out when there is none. A message may hold
   several commands. Requests the controller cannot do, questions and chit-chat give
   {"actions":[],"error":"unsupported"}.
+  The entities are each device (DEVICE) and each room (ROOM), as written in the message.
 input_max: 120
 output_max: 200
 teacher:

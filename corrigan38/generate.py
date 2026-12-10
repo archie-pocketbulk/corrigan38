@@ -5,11 +5,12 @@ import random
 from collections import Counter
 
 from . import prompts
-from .filters import make_filter, parse_pairs
+from .filters import Filter, make_filter, parse_pairs
 from .llm import Meter, parallel, teacher
 from .project import Project, append_jsonl, read_jsonl
 
 BATCH = 12
+SHOWN = ("input", "output", "entities")
 RARE_SHARE = 0.03
 EDGE_SHARE = 0.06
 SITUATIONS = {
@@ -40,14 +41,10 @@ def situation(rng: random.Random, spec: dict) -> str:
     return "Every input in this batch is an ordinary, typical input for this task."
 
 
-def concrete_values(rng: random.Random, spec: dict) -> list[str]:
+def concrete_values(rng: random.Random) -> list[str]:
     minute = rng.choice(["00", "15", "30", "45"])
     values = [str(rng.randint(1, 100)), str(rng.randint(1, 100)), rng.choice(NAMES)]
     values.append(f"{rng.randint(1, 12)}:{minute}{rng.choice(['am', 'pm'])}")
-    for slot in spec.get("slots", []):
-        if slot["kind"] == "list":
-            chosen = rng.sample(slot["values"], min(2, len(slot["values"])))
-            values += [value["canonical"] for value in chosen]
     return values
 
 
@@ -64,11 +61,28 @@ def batch_plan(rng: random.Random, spec: dict, seen: list[dict], focus: str) -> 
         "category": f"{category['name']}: {category['description']}",
         "styles": rng.sample(spec["styles"], min(3, len(spec["styles"]))),
         "situation": situation(rng, spec),
-        "values": concrete_values(rng, spec),
+        "values": concrete_values(rng),
         "focus": focus,
         "avoid": [pair["input"] for pair in rng.sample(seen, min(10, len(seen)))],
-        "shots": [{"input": pair["input"], "output": pair["output"]} for pair in shots],
+        "shots": [{key: pair[key] for key in SHOWN if key in pair} for pair in shots],
     }
+
+
+def admitted(reply: str, gate: Filter, rejected: Counter, tag: str) -> list[dict]:
+    """The pairs of one reply that pass the filter; rejected counts why the others failed."""
+    try:
+        candidates = parse_pairs(reply)
+    except ValueError:
+        rejected["unreadable reply"] += 1
+        return []
+    kept = []
+    for pair in candidates:
+        why = gate.admit(pair)
+        if why:
+            rejected[why] += 1
+        else:
+            kept.append({**pair, "tag": tag})
+    return kept
 
 
 def generate(
@@ -90,30 +104,18 @@ def generate(
         while len(pairs) < total:
             yield prompts.batch(project.task, spec, batch_plan(rng, spec, pairs, focus))
 
+    def work(prompt: tuple[str, str]) -> str:
+        return chat(*prompt, max_tokens=800 + 200 * BATCH)
+
     def handle(_, reply: str) -> None:
-        try:
-            candidates = parse_pairs(reply)
-        except ValueError:
-            rejected["unreadable reply"] += 1
-            return
-        reasons = [gate.admit(pair) for pair in candidates]
-        rejected.update(why for why in reasons if why)
-        kept = [
-            {**pair, "tag": tag} for pair, why in zip(candidates, reasons, strict=True) if not why
-        ]
+        kept = admitted(reply, gate, rejected, tag)
         append_jsonl(path, kept)
         pairs.extend(kept)
         added.extend(kept)
         print(f"{len(pairs)}/{total} pairs, ${meter.cost:.3f}", flush=True)
 
     try:
-        parallel(
-            jobs(),
-            lambda prompt: chat(*prompt, max_tokens=800 + 200 * BATCH),
-            workers,
-            meter,
-            handle,
-        )
+        parallel(jobs(), work, workers, meter, handle)
     finally:
         print(f"added {len(added)} pairs; rejected: {dict(rejected.most_common())}")
     return len(added)

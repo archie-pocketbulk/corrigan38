@@ -10,6 +10,10 @@ questions:
   - id: urgent
     type: yes_no
     instructions: Is this an outage, lost money, a security problem or an angry customer?
+  - id: product
+    type: entities
+    instructions: Every product, plan or app of ours that the message names.
+    types: [PRODUCT]
 input_max: 160
 teacher:
   base_url: https://openrouter.ai/api/v1      # or http://localhost:8000/v1 (vLLM, Ollama, ...)

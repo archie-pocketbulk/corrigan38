@@ -4,8 +4,9 @@ from pathlib import Path
 import fake_teacher as fake_teacher_module
 import httpx
 import pytest
+import torch
 
-from corrigan38 import net
+from corrigan38 import net, sizing, train
 
 RUNTIME = Path(__file__).parents[1] / "corrigan38" / "runtime"
 C_FLAGS = ["-std=c99", "-O2", "-Wall", "-Wextra", "-Werror"]
@@ -19,10 +20,22 @@ def compile_c(source: Path, binary: Path, *include_dirs: Path) -> Path:
     return binary
 
 
+def random_model(path: Path, kv: int, V: int = 300, T: int = 24) -> tuple[dict, dict]:
+    config = {"V": V, "d": 32, "L": 2, "H": 2, "KV": kv, "ffn": 64, "T": T, **sizing.SPECIALS}
+    torch.manual_seed(0)
+    weights = train.init_weights(config, "cpu")
+    with torch.no_grad():
+        for w in weights.values():
+            w.add_(torch.randn_like(w) * 0.05)
+    train.export_bin(weights, config, str(path))
+    return weights, config
+
+
 @pytest.fixture
 def run_c():
     def run(binary: Path, *args: str, stdin: str = "") -> str:
-        result = subprocess.run([str(binary), *args], input=stdin, capture_output=True, text=True)
+        command = [str(binary), *args]
+        result = subprocess.run(command, input=stdin, capture_output=True, errors="replace")
         assert result.returncode == 0, result.stderr
         return result.stdout
 

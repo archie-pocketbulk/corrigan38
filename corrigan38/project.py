@@ -55,9 +55,20 @@ def create(directory: Path, kind: str) -> Path:
     return path
 
 
-def check_questions(questions: list) -> list[dict]:
-    if not questions:
-        raise SystemExit("a decide task needs at least one entry under questions:")
+def check_entity_question(question: dict) -> dict:
+    types = [str(name) for name in question.get("types") or []]
+    if not types or len(types) > 5 or len(set(types)) < len(types):
+        raise SystemExit(f"question {question['id']}: list one to five different types")
+    for name in types:
+        if not re.fullmatch(r"[A-Z][A-Z0-9]*", name):
+            raise SystemExit(f"entity type {name!r} must be upper-case letters and digits")
+    return {**question, "types": types, "instructions": str(question.get("instructions", ""))}
+
+
+def check_questions(task: dict) -> None:
+    """Splits the questions into task["questions"] (yes_no and choice) and the optional
+    task["entity_question"]."""
+    questions = task.get("questions") or []
     for question in questions:
         if not re.fullmatch(r"[a-z][a-z0-9_]*", str(question.get("id", ""))):
             raise SystemExit(
@@ -65,15 +76,23 @@ def check_questions(questions: list) -> list[dict]:
             )
         if question.get("type") == "yes_no":
             question["options"] = ["yes", "no"]
+        elif question.get("type") == "entities":
+            continue
         elif question.get("type") != "choice" or len(set(question.get("options") or [])) < 2:
             raise SystemExit(
-                f"question {question['id']}: type must be yes_no, or choice "
-                "with two or more different options"
+                f"question {question['id']}: type must be yes_no, entities, or "
+                "choice with two or more different options"
             )
         question["options"] = [str(option) for option in question["options"]]
     if len({q["id"] for q in questions}) < len(questions):
         raise SystemExit("question ids must be different")
-    return questions
+    tagging = [check_entity_question(q) for q in questions if q["type"] == "entities"]
+    task["questions"] = [q for q in questions if q["type"] != "entities"]
+    if len(tagging) > 1 or not task["questions"]:
+        raise SystemExit(
+            "a decide task needs a yes_no or choice question, and at most one entities question"
+        )
+    task["entity_question"] = tagging[0] if tagging else None
 
 
 def load(directory: str | Path) -> Project:
@@ -91,7 +110,7 @@ def load(directory: str | Path) -> Project:
     task.setdefault("output_max", 200)
     task.setdefault("check", True)
     if task["kind"] == "decide":
-        task["questions"] = check_questions(task.get("questions") or [])
+        check_questions(task)
     load_env(directory)
     return Project(directory, task)
 

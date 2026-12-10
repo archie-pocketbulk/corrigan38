@@ -4,25 +4,6 @@ from conftest import RUNTIME, compile_c
 
 from corrigan38 import export, slots, tokenizer
 
-SLOT_SPECS = [
-    {
-        "name": "ROOM",
-        "kind": "list",
-        "values": [
-            {"canonical": "kitchen", "forms": ["kitchen", "kitchn"]},
-            {"canonical": "living room", "forms": ["lounge"]},
-        ],
-    },
-    {
-        "name": "DEVICE",
-        "kind": "list",
-        "values": [
-            {"canonical": "light", "forms": ["lamp", "lights"]},
-            {"canonical": "fan"},
-        ],
-    },
-    {"name": "NUMBER", "kind": "number"},
-]
 CORPUS = [
     "turn on the kitchen light",
     "Turn ON the Living Room lamp at 7.30 please",
@@ -40,7 +21,7 @@ CORPUS = [
 
 
 def make_tokenizer() -> tokenizer.Tokenizer:
-    forced = slots.placeholders(slots.load(SLOT_SPECS))
+    forced = slots.placeholders(["ROOM", "NUMBER"])
     return tokenizer.build(CORPUS * 2, forced, max_pieces=60)
 
 
@@ -69,46 +50,23 @@ def test_prompt_adds_the_question_and_respects_the_limit():
     assert ids == [1, 3, 261, 4, 261, 2] and body == 3
 
 
-def test_extract_and_fill():
-    table = slots.load(SLOT_SPECS)
-    slotted, values = slots.extract(table, "Turn on the Kitchen lamp and the lounge lamp at 21.5")
-    assert slotted == "Turn on the <ROOM_1> <DEVICE_1> and the <ROOM_2> <DEVICE_1> at <NUMBER_1>"
-    assert values == {
-        "<ROOM_1>": "kitchen",
-        "<ROOM_2>": "living room",
-        "<DEVICE_1>": "light",
-        "<NUMBER_1>": "21.5",
-    }
-    assert slots.fill("<DEVICE_1>.on <ROOM_2> <ROOM_9>", values) == "light.on living room <ROOM_9>"
-
-
-def test_extract_respects_word_boundaries_and_the_limit():
-    table = slots.load(SLOT_SPECS)
-    assert slots.extract(table, "kitchenette 4b")[0] == "kitchenette 4b"
-    assert slots.extract(table, "1 2 3 4 1")[0] == "<NUMBER_1> <NUMBER_2> <NUMBER_3> 4 <NUMBER_1>"
-
-
-def test_pair_leaves_values_the_input_lacks_literal():
-    table = slots.load(SLOT_SPECS)
-    assert slots.slot_pair(table, "kitchen fan on", "fan kitchen light") == (
-        "<ROOM_1> <DEVICE_1> on",
-        "<DEVICE_1> <ROOM_1> light",
-    )
-
-
-def test_c_tokenizer_and_slots_match_python(tmp_path, run_c):
+def test_encode_offsets_point_at_each_token():
     tok = make_tokenizer()
-    table = slots.load(SLOT_SPECS)
-    (tmp_path / "vocab.h").write_text(export.vocab_h(tok, [], slots_used=True))
-    (tmp_path / "slots.h").write_text(export.slots_h(table))
-    binary = compile_c(
-        Path(__file__).parent / "c" / "text_main.c", tmp_path / "text", RUNTIME, tmp_path
-    )
+    for text in filter(None, CORPUS):
+        ids, starts = tok.encode_offsets(text)
+        data = text.encode()
+        ends = [*starts[1:], len(data)]
+        assert b"".join(data[s:e] for s, e in zip(starts, ends, strict=True)) == data
+        assert tok.decode(ids) == text
+
+
+def test_c_tokenizer_matches_python(tmp_path, run_c):
+    tok = make_tokenizer()
+    (tmp_path / "vocab.h").write_text(export.vocab_h(tok, [], None))
+    source = Path(__file__).parent / "c" / "text_main.c"
+    binary = compile_c(source, tmp_path / "text", RUNTIME, tmp_path)
     lines = run_c(binary, stdin="\n".join(CORPUS) + "\n").split("\n")
     for k, text in enumerate(CORPUS):
-        ids, decoded, slotted, filled = lines[4 * k : 4 * k + 4]
-        expected_slotted, values = slots.extract(table, text)
+        ids, decoded = lines[2 * k : 2 * k + 2]
         assert [int(i) for i in ids.split()] == tok.encode(text)
         assert decoded == text
-        assert slotted == expected_slotted
-        assert filled == slots.fill(expected_slotted, values)

@@ -42,6 +42,7 @@ TEAMS = {
         "are you hiring",
     ],
 }
+PRODUCTS = ["Pro plan", "Sync app", "Desk", "mobile app"]
 URGENT = [
     " and we lost money",
     " and the whole site is down",
@@ -66,10 +67,9 @@ SMART_HOME = {
         '{"actions":[{"target":"fan","room":"hall","action":"set","value":"3"}]}',
         '{"actions":[],"error":"unsupported"}',
     ],
-    "slots": [
-        {"name": "ROOM", "kind": "list", "values": [{"canonical": r} for r in ROOMS]},
-        {"name": "DEVICE", "kind": "list", "values": [{"canonical": d} for d in DEVICES]},
-        {"name": "NUMBER", "kind": "number"},
+    "entities": [
+        {"name": "DEVICE", "description": "a device in the house"},
+        {"name": "ROOM", "description": "a room of the house"},
     ],
 }
 
@@ -90,15 +90,27 @@ def command(rng: random.Random) -> dict:
         text = f"set the {room} {device} to {value}"
         action_ = {**action_, "action": "set", "value": value}
     text = rng.choice(OPENERS) + text + rng.choice(CLOSERS)
-    return {"input": text, "output": json.dumps({"actions": [action_]})}
+    found = [{"text": room, "type": "ROOM"}, {"text": device, "type": "DEVICE"}]
+    return {"input": text, "output": json.dumps({"actions": [action_]}), "entities": found}
 
 
 def ticket(rng: random.Random) -> dict:
     team = rng.choice(list(TEAMS))
     urgent = rng.random() < 0.3
-    text = rng.choice(OPENERS) + rng.choice(TEAMS[team])
+    product = rng.choice(PRODUCTS) if rng.random() < 0.5 else ""
+    text = (
+        rng.choice(OPENERS) + rng.choice(TEAMS[team]) + (f" on the {product}" if product else "")
+    )
     text += (rng.choice(URGENT) if urgent else "") + rng.choice(CLOSERS)
-    return {"input": text, "output": {"team": team, "urgent": "yes" if urgent else "no"}}
+    found = [{"text": product, "type": "PRODUCT"}] if product else []
+    output = {"team": team, "urgent": "yes" if urgent else "no"}
+    return {"input": text, "output": output, "entities": found}
+
+
+def with_mistake(pair: dict, rng: random.Random) -> dict:
+    if rng.random() < 0.05:
+        pair["entities"] = [*pair["entities"], {"text": "toaster", "type": "DEVICE"}]
+    return pair
 
 
 def label(text: str) -> dict:
@@ -117,7 +129,8 @@ def reply_to(prompt: str, rng: random.Random) -> str:
         return json.dumps(SPEC if decide else {**SPEC, **SMART_HOME})
     if "=== This batch ===" in prompt:
         count = int(re.search(r"Write (\d+) DIFFERENT", prompt).group(1))
-        return json.dumps([(ticket if decide else command)(rng) for _ in range(count)])
+        write = ticket if decide else command
+        return json.dumps([with_mistake(write(rng), rng) for _ in range(count)])
     if "For each numbered pair" in prompt:
         items = numbered(prompt, "input: ")
         return json.dumps([{"i": i, "ok": "garage" not in text} for i, text in items])

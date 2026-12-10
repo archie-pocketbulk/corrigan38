@@ -3,22 +3,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from conftest import RUNTIME, compile_c
+from conftest import RUNTIME, compile_c, random_model
 
 from corrigan38 import reference, sizing, train
 
 PROMPT = [1, 3, 17, 42, 99, 4, 120, 7]
-
-
-def random_model(path: Path, kv: int) -> tuple[dict, dict]:
-    config = {"V": 300, "d": 32, "L": 2, "H": 2, "KV": kv, "ffn": 64, "T": 24, **sizing.SPECIALS}
-    torch.manual_seed(0)
-    weights = train.init_weights(config, "cpu")
-    with torch.no_grad():
-        for w in weights.values():
-            w.add_(torch.randn_like(w) * 0.05)
-    train.export_bin(weights, config, str(path))
-    return weights, config
 
 
 @pytest.mark.parametrize("kv", [2, 1])
@@ -45,8 +34,9 @@ def test_c_runtime_matches_numpy_reference(tmp_path, run_c, kv):
     assert int(lines[0]) == sizing.workspace_bytes(config)
     assert np.abs(np.array(lines[1].split(), float) - logits).max() < 1e-3
     assert [int(t) for t in lines[2].split()] == reference.generate(model, PROMPT)
-    expected = reference.decide(model, PROMPT, [5, 6, 7])
-    assert np.abs(np.array(lines[3].split(), float) - expected).max() < 1e-4
+    for line, options in zip(lines[3:5], ([5, 6, 7], [7, 6, 5]), strict=True):
+        expected = reference.decide(model, PROMPT, options)
+        assert np.abs(np.array(line.split(), float) - expected).max() < 1e-4
 
 
 def test_file_size_formula(tmp_path):

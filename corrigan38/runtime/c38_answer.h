@@ -1,35 +1,55 @@
 /* c38_answer.h: one line of text in, the model's answer out. Shared by corrigan38.ino and pc.c;
- * export writes model.h, vocab.h and, with placeholders, slots.h next to it. */
+ * export writes model.h and vocab.h next to it. */
 #ifndef C38_ANSWER_H
 #define C38_ANSWER_H
+#include <stdarg.h>
 #include <stdio.h>
 
 #include "model.h"
 #include "vocab.h"
 #include "c38_tok.h"
 #if C38_SLOTS
-#include "slots.h"
 #include "c38_slots.h"
 #endif
 
 static uint8_t c38_workspace[C38_WS_BYTES];
 static c38_model c38_m;
 
+static inline int c38__append(char *out, int written, int max, const char *format, ...)
+{
+    va_list args;
+    if (written >= max)
+        return written;
+    va_start(args, format);
+    written += vsnprintf(out + written, (size_t)(max - written), format, args);
+    va_end(args);
+    return written;
+}
+
 #ifdef C38_NQUESTIONS
-/* "question: option probability" for every question, comma separated */
+/* "question: option probability" for every question, then the entities, comma separated */
 static inline int c38__answer(const char *line, char *answer, int max)
 {
     float probs[C38_MAX_OPTIONS];
     int written = 0;
     answer[0] = 0;
-    for (int q = 0; q < C38_NQUESTIONS && written < max; q++) {
+    for (int q = 0; q < C38_NQUESTIONS; q++) {
         const c38_question *question = &c38_questions[q];
         const int best = c38_decide(&c38_m, question->id, line, probs);
         if (best < 0)
             return best;
-        written += snprintf(answer + written, (size_t)(max - written), "%s%s: %s %.2f",
-                            q ? ", " : "", question->id, question->names[best], (double)probs[best]);
+        written = c38__append(answer, written, max, "%s%s: %s %.2f", q ? ", " : "",
+                              question->id, question->names[best], (double)probs[best]);
     }
+#ifdef C38_TAG_QUESTION
+    c38_span spans[C38_MAX_SPANS];
+    const int count = c38_entities(&c38_m, line, spans, C38_MAX_SPANS);
+    written = c38__append(answer, written, max, ", %s: %s", C38_TAG_QUESTION, count ? "" : "none");
+    for (int s = 0; s < count; s++)
+        written = c38__append(answer, written, max, "%s%s \"%.*s\"", s ? "; " : "",
+                              c38_entity_type[spans[s].type], spans[s].length,
+                              line + spans[s].start);
+#endif
     return 0;
 }
 #else
@@ -39,8 +59,10 @@ static inline int c38__answer(const char *line, char *answer, int max)
     static int ids[C38_CONTEXT], out[C38_CONTEXT];
 #if C38_SLOTS
     static char reply[C38_INPUT_MAX];
+    c38_span spans[C38_MAX_SPANS];
     c38_slot_values values;
-    c38_slot_extract(line, slotted, sizeof slotted, &values);
+    const int found = c38_entities(&c38_m, line, spans, C38_MAX_SPANS);
+    c38_slot_mark(line, spans, found, slotted, sizeof slotted, &values);
 #else
     snprintf(slotted, sizeof slotted, "%s", line);
 #endif

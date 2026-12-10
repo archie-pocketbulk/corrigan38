@@ -145,3 +145,14 @@ def decide(model: Model, prompt: list[int], options: list[int]) -> np.ndarray:
     picked = logits[options]
     weights = np.exp(picked - picked.max())
     return weights / weights.sum()
+
+
+def tags(model: Model, prompt: list[int], first: int, tag_ids: list[int]) -> list[int]:
+    """The best tag, as an index into tag_ids, at each position from first on."""
+    cache = new_cache(model)
+    found = []
+    for pos, token in enumerate(prompt):
+        logits = step(model, cache, token, pos)
+        if pos >= first:
+            found.append(int(np.argmax(logits[tag_ids])))
+    return found

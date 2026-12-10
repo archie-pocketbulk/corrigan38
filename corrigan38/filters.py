@@ -5,6 +5,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
+from .entities import entity_types, locate
+
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 WORD = re.compile(r"[a-z0-9]+")
 
@@ -126,9 +128,21 @@ def output_problem(output, task: dict, banned: list, allowed: set | None) -> str
     return "unknown JSON key" if paths - allowed else None
 
 
+def entity_problem(pair: dict, names: list[str]) -> str | None:
+    entities = pair.get("entities")
+    if not isinstance(entities, list) or not all(
+        isinstance(e, dict) and isinstance(e.get("text"), str) for e in entities
+    ):
+        return "entities missing"
+    pair["entities"] = [{"text": e["text"].strip(), "type": e.get("type")} for e in entities]
+    found = locate(pair["input"], pair["entities"], names)
+    return "entity not in the input" if found is None else None
+
+
 @dataclass
 class Filter:
     task: dict
+    names: list[str] = field(default_factory=list)
     banned: list = field(default_factory=list)
     allowed: set | None = None
     inputs: set = field(default_factory=set)
@@ -142,6 +156,9 @@ class Filter:
             return "input too long"
         if CONTROL.search(text):
             return "control characters"
+        why = entity_problem(pair, self.names) if self.names else None
+        if why:
+            return why
         if self.task["kind"] == "decide":
             answers = canonical_answers(pair.get("output"), self.task["questions"])
             return None if answers else "answer missing or not an option"
@@ -173,7 +190,9 @@ class Filter:
 def make_filter(task: dict, spec: dict, existing: list[dict]) -> Filter:
     outputs = spec.get("outputs", [])
     banned = [re.compile(pattern, re.I) for pattern in spec.get("banned", [])]
-    gate = Filter(task, banned, allowed_paths(outputs) if task["kind"] == "generate" else None)
+    names = [t["name"] for t in entity_types(task, spec)]
+    allowed = allowed_paths(outputs) if task["kind"] == "generate" else None
+    gate = Filter(task, names, banned, allowed)
     for pair in existing:
         gate.inputs.add(normalise(pair["input"]))
         gate.shapes[shape_of(pair["input"], pair["output"])] += 1

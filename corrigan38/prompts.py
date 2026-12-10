@@ -2,6 +2,8 @@
 
 import json
 
+from .entities import entity_types
+
 JSON_OBJECT = "You answer with one JSON object and nothing else."
 JSON_ARRAY = "You answer with a JSON array and nothing else: no commentary, no code fences."
 
@@ -23,7 +25,22 @@ def task_block(task: dict, spec: dict | None = None) -> str:
         text += "".join(f"- {output}\n" for output in spec["outputs"])
     if spec and spec.get("rules"):
         text += "Rules every output must obey:\n" + "".join(f"- {r}\n" for r in spec["rules"])
+    types = entity_types(task, spec or {})
+    if types:
+        text += "ENTITIES: list every value of these types that the input contains:\n"
+        text += "".join(f"- {t['name']}: {t['description']}\n" for t in types)
     return text
+
+
+def pair_format(task: dict, spec: dict) -> str:
+    output = "a string" if task["kind"] == "generate" else "an object with one answer per question"
+    if not entity_types(task, spec):
+        return f'Each pair is {{"input": "...", "output": ...}} where the output is {output}.'
+    return (
+        f'Each pair is {{"input": "...", "output": ..., "entities": [{{"text": "...", "type": '
+        f'"..."}}]}} where the output is {output} and each entity text is copied exactly from '
+        "the input."
+    )
 
 
 def design(task: dict) -> tuple[str, str]:
@@ -68,10 +85,9 @@ tiny model learns consistent patterns far better than creative ones."""
 
 
 def batch(task: dict, spec: dict, plan: dict) -> tuple[str, str]:
-    output = "a string" if task["kind"] == "generate" else "an object with one answer per question"
     lines = [
         task_block(task, spec),
-        f'Each example pair is {{"input": "...", "output": ...}} where the output is {output}.',
+        pair_format(task, spec),
         f"Keep inputs under {int(task['input_max'] * 0.8)} characters; longer ones are dropped.",
         "Every input must differ from the others in wording and content: vary the verb, the word "
         "order, the opening, the length and the tone. Never just swap a value.",
@@ -143,5 +159,5 @@ Work out why a tiny model failed (missing coverage, inconsistent outputs, a conf
 return JSON with these keys:
 - "diagnosis": 2 to 4 sentences
 - "focus": one paragraph of instructions for the data writers, aimed at these failures
-- "examples": up to 12 correct pairs {{"input": "...", "output": ...}} that cover the failures"""
+- "examples": up to 12 correct pairs that cover the failures. {pair_format(task, spec)}"""
     return f"You improve training data for tiny language models. {JSON_OBJECT}", user

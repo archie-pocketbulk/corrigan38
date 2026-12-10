@@ -83,6 +83,9 @@ def answer(task: project.Project, text: str) -> None:
     for question, probs in runner.decide_all(model, text).items():
         ranked = sorted(probs.items(), key=lambda item: -item[1])
         print(f"{question}: " + ", ".join(f"{option} {p:.2f}" for option, p in ranked))
+    if model.tag:
+        spans = runner.find_entities(model, text)
+        print(f"{task.task['entity_question']['id']}: {runner.entity_text(model, text, spans)}")
 
 
 def main(argv: list[str] | None = None) -> None:
