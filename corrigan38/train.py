@@ -197,8 +197,7 @@ def load_init(weights: dict, config: dict, path: str) -> None:
 def emit(row: dict, log) -> None:
     line = json.dumps(row)
     print(line, flush=True)
-    log.write(line + "\n")
-    log.flush()
+    print(line, file=log, flush=True)
 
 
 def save_best(weights: dict, config: dict, out: str) -> None:
@@ -211,7 +210,8 @@ def train(args: argparse.Namespace) -> dict:
     data = json.loads(Path(args.data).read_text())
     config = data["config"]
     check_config(config)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    device = "cuda" if torch.cuda.is_available() else device
     torch.manual_seed(args.seed)
     weights = init_weights(config, device)
     if args.init:
@@ -248,14 +248,13 @@ def train_step(weights, config, batch, optimizer) -> torch.Tensor:
 def run_steps(args, weights, config, rows, val, log) -> dict:
     optimizer = make_optimizer(weights, args.lr)
     device = rows["ids"].device
-    generator = torch.Generator(device=device).manual_seed(args.seed)
+    rng = torch.Generator(device=device).manual_seed(args.seed)
     started, best, best_step, smoothed = time.time(), math.inf, 0, None
     for step in range(1, args.steps + 1):
         lr, progress = schedule(args, step, started)
         for group in optimizer.param_groups:
             group["lr"] = lr
-        count = len(rows["ids"])
-        pick = torch.randint(0, count, (args.batch,), generator=generator, device=device)
+        pick = torch.randint(0, len(rows["ids"]), (args.batch,), generator=rng, device=device)
         batch = {name: t[pick] for name, t in rows.items()}
         loss = train_step(weights, config, batch, optimizer)
         smoothed = loss if smoothed is None else 0.98 * smoothed + 0.02 * loss
