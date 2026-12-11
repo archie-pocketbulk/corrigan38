@@ -44,7 +44,7 @@ your answers, with `values`: every allowed value of each JSON key that comes fro
 (for a TV remote, every action people ask for, not only the ones you mentioned). Output with any
 other value is rejected. Press enter to use it, describe a change in words, or type `q` to quit.
 Then it
-asks for a spend limit (default $2) and where to train (this computer, or RunPod).
+asks for a spend limit (default $2) and where to train (this computer, Modal or RunPod).
 
 The project goes to `models/<name>/`, and every step runs on one live panel: the stage, the
 pairs accepted and rejected, the teacher calls and the cost against your limit, the training
@@ -181,6 +181,23 @@ bulk call goes to the teacher. Set `teacher.planner` in `task.yaml`, or `C38_PLA
 No key is needed for a local server, and it plans too unless you set `C38_PLANNER_MODEL`.
 Ollama, llama.cpp and LM Studio work the same way. Set
 `teacher.price` in `task.yaml` if you want a cost figure for a server that does not report one.
+
+## Train on Modal
+
+[Modal](https://modal.com) starts a GPU in seconds and bills per second; its free plan includes
+monthly credits, which cover many runs of a model this size. Modal asks for a payment method
+before it runs GPUs, even on credits.
+
+    uv sync --extra modal
+    # in .env, from https://modal.com/settings/tokens
+    MODAL_TOKEN_ID=...
+    MODAL_TOKEN_SECRET=...
+
+    uv run corrigan38 train models/smart-home --modal
+
+It trains on one L4 (about $0.90 an hour with the cores and memory it asks for). The first run
+also builds the container image, which takes a few minutes; later runs reuse it. `--local` and
+`--runpod` switch a build back, and `fix` trains where the build trained.
 
 ## Train on RunPod
 

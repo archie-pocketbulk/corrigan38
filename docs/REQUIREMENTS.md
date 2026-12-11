@@ -148,7 +148,9 @@ The prototype found entities with hand-written rules (an email name parser, dict
 
 - MUST be one standalone file (`train.py`, torch and numpy only) that runs on CPU, any CUDA GPU or a pod. It supports `--init` to continue from earlier weights, `--max-min` as a time cap, keeps the best checkpoint by validation loss, stops early after `--patience` steps (default 1500) with no better validation loss, and logs progress as JSON lines.
 - MUST train `decide` models with one row per (input, question): the prompt is a question token plus the input, the loss is on the answer token only, and it uses soft-label cross-entropy when vote shares exist. Each question and each option is one vocabulary token.
-- MUST run locally by default. `--runpod` creates one pod on a cheap 16-24 GB card, uploads the trainer and data, streams the log, downloads `model.bin`, and always deletes the pod (try/finally plus the time cap).
+- MUST run locally by default, on CUDA, Apple GPUs (MPS) or the CPU. `--runpod` creates one pod on a cheap 16-24 GB card, uploads the trainer and data, streams the log, downloads `model.bin`, and always deletes the pod (try/finally plus the time cap); a pod that does not start within 5 minutes, or whose trainer reports the CPU, is replaced by another GPU type, up to 3 pods.
+- SHOULD offer `--modal` (optional extra `modal`, tokens in `.env`): one L4 container runs the trainer, streams its log back line by line, and returns the results; the time cap comes from the spend left. `--local`, `--runpod` and `--modal` set where a build trains, kept in `build.json`; `fix` trains in the same place.
+- MUST keep the tests away from real keys: they run in a temporary folder without the key variables.
 - MUST include a self-test: exporter output equals an independent numpy forward pass.
 
 ### Model and runtime

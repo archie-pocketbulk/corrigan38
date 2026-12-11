@@ -65,7 +65,7 @@ def test_improve_adds_data_and_trains_from_the_last_round(tmp_path, fake_teacher
     run_pipeline(tmp_path, steps=5)
     before = len(project.read_jsonl(task.path("data", "pairs.jsonl")))
     last = project.latest_run(task)
-    rounds.improve(task, 24, 1, cli.Meter("improve", 1), "", 10, False, 0)
+    rounds.improve(task, 24, 1, cli.Meter("improve", 1), "", 10, "local", 0)
     assert len(project.read_jsonl(task.path("data", "pairs.jsonl"))) >= before + 24
     run = project.latest_run(task)
     assert (run / "eval.json").exists()

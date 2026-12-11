@@ -20,12 +20,20 @@ CAVEAT = (
 )
 
 
+def on_modal():
+    try:
+        from . import modal_gpu
+    except ImportError as error:
+        raise SystemExit("Modal is not installed: run `uv sync --extra modal`") from error
+    return modal_gpu.train_on_modal
+
+
 def train_stage(
     project: Project,
     meter: Meter,
     steps: int = 0,
     init: Path | None = None,
-    pod: bool = False,
+    gpu: str = "local",
     max_min: float = 0,
 ) -> Path:
     """Trains a new run, unless a finished run has the same data, settings and start weights."""
@@ -45,12 +53,15 @@ def train_stage(
     folders = [int(p.name) for p in project.path("runs").glob("*") if p.name.isdigit()]
     run = project.path("runs", str(max(folders, default=0) + 1))
     panel.note(steps=steps, step=0, best=None)
-    if pod:
-        budget = meter.max_cost - meter.cost
-        meter.charge(runpod.train_on_pod(run, data, args, init, max_min or 60, budget))
-    else:
+    if gpu == "local":
         local = ["--data", str(data), "--out", str(run), "--max-min", str(max_min)]
         train.main([*local, *args, *(["--init", str(init)] if init else [])])
+    elif gpu in ("runpod", "modal"):
+        budget = meter.max_cost - meter.cost
+        remote = runpod.train_on_pod if gpu == "runpod" else on_modal()
+        meter.charge(remote(run, data, args, init, max_min or 60, budget))
+    else:
+        raise SystemExit(f"gpu must be local, runpod or modal, not {gpu!r}")
     shutil.copy(project.path("data", "tokenizer.json"), run / "tokenizer.json")
     result = json.loads((run / "result.json").read_text())
     write_json(run / "result.json", {**result, "key": key})
@@ -208,7 +219,7 @@ def improve(
     meter: Meter,
     note: str,
     steps: int,
-    pod: bool,
+    gpu: str,
     max_min: float,
 ) -> None:
     """One round aimed at the misses and the weakest test areas. Run again, it continues."""
@@ -222,15 +233,15 @@ def improve(
     pairs = read_jsonl(project.path("data", "pairs.jsonl"))
     target = sum(pair.get("tag") != tag for pair in pairs) + n
     generate(project, target, workers, meter, fix["focus"], tag)
-    retrain(project, meter, workers, steps, pod, max_min)
+    retrain(project, meter, workers, steps, gpu, max_min)
 
 
 def retrain(
-    project: Project, meter: Meter, workers: int, steps: int, pod: bool, max_min: float
+    project: Project, meter: Meter, workers: int, steps: int, gpu: str, max_min: float
 ) -> None:
     """Checks the new pairs, trains on from the best weights and keeps the best round."""
     check(project, workers, meter)
     prepare(project, keep=True)
-    train_stage(project, meter, steps, best_run(project) / "ckpt.pt", pod, max_min)
+    train_stage(project, meter, steps, best_run(project) / "ckpt.pt", gpu, max_min)
     evaluate(project)
     print(f"the best round is run {best_run(project).name}; export and run use it")

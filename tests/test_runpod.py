@@ -5,7 +5,8 @@ from http.server import ThreadingHTTPServer
 import httpx
 import pytest
 
-from corrigan38 import net, pod, runpod
+from corrigan38 import net, pipeline, pod, runpod
+from corrigan38.project import Project
 
 
 class FakeRunPod:
@@ -155,3 +156,21 @@ def test_pod_server_runs_the_trainer(monkeypatch, tmp_path):
         assert net.request("GET", f"{base}/file/model.bin", "secret", "pod").content == b"C381"
     finally:
         server.shutdown()
+
+
+def test_the_modal_container_streams_the_log_then_returns_the_results(tmp_path):
+    modal_gpu = pytest.importorskip("corrigan38.modal_gpu")
+    trainer = tmp_path / "train.py"
+    trainer.write_text(
+        "import os, sys\nprint('{\"step\": 1}')\nos.makedirs('out')\n"
+        "open('out/model.bin', 'wb').write(open(sys.argv[1], 'rb').read())\n"
+    )
+    root = tmp_path / "work"
+    items = list(modal_gpu.run_trainer(trainer, root, {"train.json": b"C381"}, ["train.json"]))
+    assert items == ['{"step": 1}', {"model.bin": b"C381"}]
+
+
+def test_builds_saved_with_a_pod_flag_still_train_on_runpod(tmp_path):
+    (tmp_path / "build.json").write_text('{"pod": true}')
+    assert pipeline.load_state(Project(tmp_path, {}), {})["gpu"] == "runpod"
+    assert pipeline.load_state(Project(tmp_path, {}), {"gpu": "modal"})["gpu"] == "modal"

@@ -10,6 +10,7 @@ from corrigan38 import net, sizing, train
 
 RUNTIME = Path(__file__).parents[1] / "corrigan38" / "runtime"
 C_FLAGS = ["-std=c99", "-O2", "-Wall", "-Wextra", "-Werror"]
+KEYS = ["OPENROUTER_API_KEY", "RUNPOD_API_KEY", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"]
 
 
 def compile_c(source: Path, binary: Path, *include_dirs: Path) -> Path:
@@ -29,6 +30,14 @@ def random_model(path: Path, kv: int, V: int = 300, T: int = 24) -> tuple[dict, 
             w.add_(torch.randn_like(w) * 0.05)
     train.export_bin(weights, config, str(path))
     return weights, config
+
+
+@pytest.fixture(autouse=True)
+def no_real_keys(monkeypatch, tmp_path):
+    """Tests run away from the repo's .env, so no test can reach a paid service with a real key."""
+    monkeypatch.chdir(tmp_path)
+    for name in KEYS:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

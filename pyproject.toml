@@ -10,6 +10,11 @@ dependencies = ["numpy", "torch", "pyyaml", "httpx"]
 [project.scripts]
 corrigan38 = "corrigan38.cli:main"
 
+[project.optional-dependencies]
+modal = [
+    "modal>=1.7.0",
+]
+
 [dependency-groups]
 dev = ["pytest", "ruff"]
 

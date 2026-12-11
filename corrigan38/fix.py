@@ -7,7 +7,7 @@ import json
 
 import yaml
 
-from . import gaps, panel, prompts, rounds, runner
+from . import gaps, panel, pipeline, prompts, rounds, runner
 from .check import check
 from .filters import extract_json, make_filter, off_list
 from .llm import Meter, parallel, teacher
@@ -158,7 +158,8 @@ def session(project: Project, meter: Meter, workers: int) -> None:
 
 
 def learn(project: Project, changes: dict, meter: Meter, cases: list[dict]) -> None:
-    steps, pod, max_min = (changes.get(key, 0) for key in ("steps", "pod", "max_min"))
+    steps, max_min = changes.get("steps", 0), changes.get("max_min", 0)
+    gpu = changes.get("gpu") or pipeline.load_state(project, {})["gpu"]
     workers = changes.get("workers", 16)
     rounds.evaluate(project, best_run(project))
     panel.start(panel.Panel(project.task["name"], STAGES, meter.max_cost))
@@ -175,7 +176,7 @@ def learn(project: Project, changes: dict, meter: Meter, cases: list[dict]) -> N
         panel.begin(5, meter)
         prepare(project, keep=True)
         panel.begin(6, meter)
-        rounds.train_stage(project, meter, steps, best_run(project) / "ckpt.pt", pod, max_min)
+        rounds.train_stage(project, meter, steps, best_run(project) / "ckpt.pt", gpu, max_min)
         panel.begin(7, meter)
         panel.note(areas=rounds.evaluate(project)["areas"])
     finally:

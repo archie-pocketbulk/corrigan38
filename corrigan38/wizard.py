@@ -183,11 +183,14 @@ def limit_and_place() -> dict:
             break
         print("type an amount in dollars, for example 2 or 0.5")
     while True:
-        place = ask("Train on this computer or RunPod? [local]: ", "local").lower()
+        place = ask("Train on this computer, Modal or RunPod? [local]: ", "local").lower()
         if place.startswith("r") and not os.environ.get("RUNPOD_API_KEY"):
             print("RUNPOD_API_KEY is not set: fill the line RUNPOD_API_KEY= in .env, or say local")
-        elif place.startswith(("r", "l", "t")):
-            return {"limit": float(text), "pod": place.startswith("r")}
+        elif place.startswith("m") and not os.environ.get("MODAL_TOKEN_ID"):
+            print("MODAL_TOKEN_ID is not set: fill it and MODAL_TOKEN_SECRET in .env or say local")
+        elif place.startswith(("r", "m", "l", "t")):
+            gpu = {"r": "runpod", "m": "modal"}.get(place[0], "local")
+            return {"limit": float(text), "gpu": gpu}
 
 
 def start(changes: dict) -> None:

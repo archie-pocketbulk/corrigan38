@@ -22,20 +22,33 @@ FLAGS = {
     "--workers": {"type": int, "default": 16, "help": "teacher requests at once"},
     "--max-cost": {"type": float, "default": 1.0, "help": "stop after this many dollars"},
     "--votes": {"type": int, "default": 1, "help": "decide: label each input this many times"},
-    "--runpod": {"action": "store_true", "help": "train on a RunPod GPU (needs RUNPOD_API_KEY)"},
+    "--local": {"action": "store_const", "const": "local", "dest": "gpu", "help": "train here"},
+    "--runpod": {
+        "action": "store_const",
+        "const": "runpod",
+        "dest": "gpu",
+        "help": "train on a RunPod GPU (needs RUNPOD_API_KEY)",
+    },
+    "--modal": {
+        "action": "store_const",
+        "const": "modal",
+        "dest": "gpu",
+        "help": "train on a Modal GPU (needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET)",
+    },
     "--steps": {"type": int, "default": 0, "help": "training steps (default: from prepare)"},
     "--max-min": {"type": float, "default": 0, "help": "training time cap in minutes"},
     "--note": {"default": "", "help": "what you saw the model get wrong"},
     "text": {"help": "the input to answer"},
 }
+GPUS = ["--local", "--runpod", "--modal"]
 COMMANDS = {
     "train": (
         "build a model: asks what to build, or continues the project you name",
-        ["--max-cost", "--runpod", "--n", "--steps", "--max-min", "--workers"],
+        ["--max-cost", *GPUS, "--n", "--steps", "--max-min", "--workers"],
     ),
     "fix": (
         "try the model, mark wrong answers, then improve it",
-        ["--max-cost", "--runpod", "--steps", "--max-min", "--workers"],
+        ["--max-cost", *GPUS, "--steps", "--max-min", "--workers"],
     ),
     "run": ("try the model on this computer", ["text"]),
     "export": ("C headers, Arduino sketch and PC program in export/", []),
@@ -54,14 +67,14 @@ COMMANDS = {
     "eval": ("accuracy on the held-out pairs, the test areas and the fail cases", []),
     "improve": (
         "learn from the misses and the weakest test areas, and train again",
-        ["--n", "--note", "--workers", "--max-cost", "--steps", "--runpod", "--max-min"],
+        ["--n", "--note", "--workers", "--max-cost", "--steps", *GPUS, "--max-min"],
     ),
 }
 PAID = ("design", "areas", "generate", "check", "improve")
 GUIDED = ("train", "fix")
 SETTINGS = {
     "max_cost": "limit",
-    "runpod": "pod",
+    "gpu": "gpu",
     "n": "pairs",
     "steps": "steps",
     "max_min": "max_min",
@@ -99,7 +112,7 @@ def paid(task: project.Project, args: argparse.Namespace, meter: Meter) -> None:
             meter,
             args.note,
             args.steps,
-            args.runpod,
+            args.gpu or "local",
             args.max_min,
         )
 

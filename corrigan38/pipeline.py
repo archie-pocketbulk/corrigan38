@@ -19,7 +19,7 @@ RESERVE = 0.02
 GOOD_ENOUGH = 0.95
 DEFAULTS = {
     "limit": 2.0,
-    "pod": False,
+    "gpu": "local",
     "pairs": 20000,
     "steps": 0,
     "max_min": 0,
@@ -32,13 +32,15 @@ DEFAULTS = {
 def load_state(project: Project, changes: dict) -> dict:
     path = project.path("build.json")
     saved = json.loads(path.read_text()) if path.exists() else {}
+    if "pod" in saved:
+        saved["gpu"] = "runpod" if saved.pop("pod") else "local"
     return {**DEFAULTS, "done": [], **saved, **changes}
 
 
 def budget(state: dict, stage: str) -> float:
     """A stage's share of what is left, so money one stage saves goes to the later ones. A small
     reserve covers the last call of a stage costing more than the average."""
-    shares = POD_SHARES if state["pod"] else SHARES
+    shares = SHARES if state["gpu"] == "local" else POD_SHARES
     later = sum(shares.get(name, 0) for name in STAGES[STAGES.index(stage) :])
     left = state["limit"] * (1 - RESERVE) - state["spent"]
     return max(left * shares.get(stage, 0) / later, 0) if later else 0
@@ -54,8 +56,8 @@ def improve_once(project: Project, meter: Meter, state: dict) -> None:
     panel.note(areas=json.loads((best_run(project) / "eval.json").read_text())["areas"])
 
 
-def settings(state: dict) -> tuple[int, bool, float]:
-    return state["steps"], state["pod"], state["max_min"]
+def settings(state: dict) -> tuple[int, str, float]:
+    return state["steps"], state["gpu"], state["max_min"]
 
 
 def run_stage(project: Project, stage: str, meter: Meter, state: dict) -> None:
@@ -71,8 +73,8 @@ def run_stage(project: Project, stage: str, meter: Meter, state: dict) -> None:
     elif stage == "prepare":
         prepare(project)
     elif stage == "train":
-        steps, pod, max_min = settings(state)
-        rounds.train_stage(project, meter, steps, None, pod, max_min)
+        steps, gpu, max_min = settings(state)
+        rounds.train_stage(project, meter, steps, None, gpu, max_min)
     elif stage == "eval":
         panel.note(areas=rounds.evaluate(project)["areas"])
     else:
