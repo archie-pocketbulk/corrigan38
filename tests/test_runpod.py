@@ -8,9 +8,10 @@ from corrigan38 import net, pod, runpod
 
 
 class FakeRunPod:
-    def __init__(self, fail_start: bool = False, full: int = 0):
+    def __init__(self, fail_start: bool = False, full: int = 0, unrouted: int = 0):
         self.fail_start = fail_start
         self.full = full
+        self.unrouted = unrouted
         self.requests: list[tuple[str, str]] = []
         self.polls = 0
 
@@ -24,6 +25,9 @@ class FakeRunPod:
             return httpx.Response(201, json={"id": "pod1", "cost": 0.36})
         if request.url.host == "api.runpod.io":
             return httpx.Response(204)
+        if path.startswith("/upload/") and self.unrouted:
+            self.unrouted -= 1
+            return httpx.Response(404)
         if path == "/start" and self.fail_start:
             return httpx.Response(400, json={"error": "bad"})
         if path == "/log":
@@ -76,6 +80,13 @@ def test_a_full_gpu_type_falls_through_to_the_next(monkeypatch, tmp_path, fake_p
     use(monkeypatch, fake)
     runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
     assert fake.requests[:4] == [("POST", "/v2/pods")] * 4
+
+
+def test_the_proxy_404s_while_routing_are_retried(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod(unrouted=2)
+    use(monkeypatch, fake)
+    runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert (tmp_path / "run" / "model.bin").read_bytes() == b"C381"
 
 
 def test_no_free_gpu_anywhere_stops_without_a_pod(monkeypatch, tmp_path, fake_pod):

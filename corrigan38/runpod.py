@@ -68,14 +68,22 @@ def delete_pod(key: str, pod_id: str) -> None:
         ) from error
 
 
+def pod_request(method: str, url: str, token: str, **kwargs) -> httpx.Response:
+    # the proxy answers 404 with no body until every edge routes to the pod's server
+    return net.request(method, url, token, "pod", retry=(404,), **kwargs)
+
+
 def wait_until_up(base: str) -> None:
     deadline = time.time() + START_MINUTES * 60
+    answered = 0
     while time.time() < deadline:
         try:
-            if net.http.get(f"{base}/ping", timeout=10).status_code == 200:
-                return
+            ok = net.http.get(f"{base}/ping", timeout=10).status_code == 200
         except httpx.TransportError:
-            pass  # the pod's proxy refuses connections until the server listens
+            ok = False
+        answered = answered + 1 if ok else 0
+        if answered == 3:
+            return
         time.sleep(POLL_SECONDS)
     raise SystemExit(f"the pod did not start within {START_MINUTES} minutes; try again later")
 
@@ -83,7 +91,7 @@ def wait_until_up(base: str) -> None:
 def follow(base: str, token: str, deadline: float, spent) -> dict:
     since = 0
     while True:
-        status = net.request("GET", f"{base}/log", token, "pod", params={"since": since}).json()
+        status = pod_request("GET", f"{base}/log", token, params={"since": since}).json()
         for line in status["lines"]:
             print(line, flush=True)
         since += len(status["lines"])
@@ -100,14 +108,14 @@ def run_on_pod(
 ) -> None:
     wait_until_up(base)
     for name, path in uploads.items():
-        net.request("POST", f"{base}/upload/{name}", token, "pod", content=path.read_bytes())
-    net.request("POST", f"{base}/start", token, "pod", json={"args": args})
+        pod_request("POST", f"{base}/upload/{name}", token, content=path.read_bytes())
+    pod_request("POST", f"{base}/start", token, json={"args": args})
     status = follow(base, token, deadline, spent)
     if "model.bin" not in status["files"]:
         raise SystemExit("training on the pod produced no model; its log is above")
     run.mkdir(parents=True, exist_ok=True)
     for name in status["files"]:
-        (run / name).write_bytes(net.request("GET", f"{base}/file/{name}", token, "pod").content)
+        (run / name).write_bytes(pod_request("GET", f"{base}/file/{name}", token).content)
     if "result.json" not in status["files"]:
         (run / "result.json").write_text('{"done": false}')
 

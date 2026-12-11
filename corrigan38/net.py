@@ -10,7 +10,13 @@ ATTEMPTS = 6
 
 
 def request(
-    method: str, url: str, key: str | None, label: str, accept: tuple = (), **kwargs
+    method: str,
+    url: str,
+    key: str | None,
+    label: str,
+    accept: tuple = (),
+    retry: tuple = (),
+    **kwargs,
 ) -> httpx.Response:
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     failure = ""
@@ -26,7 +32,7 @@ def request(
             if status < 400 or status in accept:
                 return response
             failure = f"{status} {response.text[:300]}"
-            if status != 429 and status < 500:
+            if status != 429 and status < 500 and status not in retry:
                 raise SystemExit(f"{label} said {failure}")
         if attempt < ATTEMPTS - 1:
             time.sleep(min(60, 2**attempt))
