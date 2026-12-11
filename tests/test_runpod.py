@@ -1,3 +1,4 @@
+import json
 import threading
 from http.server import ThreadingHTTPServer
 
@@ -8,11 +9,13 @@ from corrigan38 import net, pod, runpod
 
 
 class FakeRunPod:
-    def __init__(self, fail_start: bool = False, full: int = 0, unrouted: int = 0):
+    def __init__(self, fail_start: bool = False, full: int = 0, unrouted: int = 0, cpu: int = 0):
         self.fail_start = fail_start
         self.full = full
         self.unrouted = unrouted
+        self.cpu = cpu
         self.requests: list[tuple[str, str]] = []
+        self.gpus: list[str] = []
         self.polls = 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -22,6 +25,7 @@ class FakeRunPod:
             if self.full:
                 self.full -= 1
                 return httpx.Response(400, json={"detail": "no capacity"})
+            self.gpus.append(json.loads(request.content)["gpu"]["id"])
             return httpx.Response(201, json={"id": "pod1", "cost": 0.36})
         if request.url.host == "api.runpod.io":
             return httpx.Response(204)
@@ -30,6 +34,14 @@ class FakeRunPod:
             return httpx.Response(404)
         if path == "/start" and self.fail_start:
             return httpx.Response(400, json={"error": "bad"})
+        if path == "/log" and self.cpu:
+            self.cpu -= 1
+            started = {
+                "lines": ['{"info": "start", "device": "cpu"}'],
+                "running": True,
+                "files": [],
+            }
+            return httpx.Response(200, json=started)
         if path == "/log":
             self.polls += 1
             running = self.polls < 2
@@ -95,6 +107,24 @@ def test_no_free_gpu_anywhere_stops_without_a_pod(monkeypatch, tmp_path, fake_po
     with pytest.raises(SystemExit, match="no capacity"):
         runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
     assert ("DELETE", "/v2/pods/pod1") not in fake.requests
+
+
+def test_a_pod_whose_gpu_does_not_start_is_replaced(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod(cpu=1)
+    use(monkeypatch, fake)
+    runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert (tmp_path / "run" / "model.bin").read_bytes() == b"C381"
+    assert len(fake.gpus) == 2
+    assert fake.gpus[0] != fake.gpus[1]
+    assert fake.requests.count(("DELETE", "/v2/pods/pod1")) == 2
+
+
+def test_gives_up_after_pods_without_a_gpu(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod(cpu=99)
+    use(monkeypatch, fake)
+    with pytest.raises(SystemExit, match="CUDA did not start"):
+        runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert fake.requests.count(("DELETE", "/v2/pods/pod1")) == runpod.GPU_TRIES
 
 
 def test_pod_server_runs_the_trainer(monkeypatch, tmp_path):
