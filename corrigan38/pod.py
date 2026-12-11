@@ -23,7 +23,7 @@ training: dict = {}
 def delete_self() -> None:
     key, pod = os.environ.get("RUNPOD_API_KEY"), os.environ.get("RUNPOD_POD_ID")
     if key and pod:
-        url = f"https://rest.runpod.io/v1/pods/{pod}"
+        url = f"https://api.runpod.io/v2/pods/{pod}"
         headers = {"Authorization": f"Bearer {key}"}
         urllib.request.urlopen(urllib.request.Request(url, method="DELETE", headers=headers))
 

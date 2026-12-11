@@ -8,17 +8,22 @@ from corrigan38 import net, pod, runpod
 
 
 class FakeRunPod:
-    def __init__(self, fail_start: bool = False):
+    def __init__(self, fail_start: bool = False, full: int = 0):
         self.fail_start = fail_start
+        self.full = full
         self.requests: list[tuple[str, str]] = []
         self.polls = 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         self.requests.append((request.method, path))
-        if request.url.host == "rest.runpod.io":
-            created = {"id": "pod1", "costPerHr": 0.36}
-            return httpx.Response(200, json=created if request.method == "POST" else {})
+        if request.url.host == "api.runpod.io" and request.method == "POST":
+            if self.full:
+                self.full -= 1
+                return httpx.Response(400, json={"detail": "no capacity"})
+            return httpx.Response(201, json={"id": "pod1", "cost": 0.36})
+        if request.url.host == "api.runpod.io":
+            return httpx.Response(204)
         if path == "/start" and self.fail_start:
             return httpx.Response(400, json={"error": "bad"})
         if path == "/log":
@@ -53,8 +58,8 @@ def test_trains_downloads_and_deletes_the_pod(monkeypatch, tmp_path, fake_pod):
     use(monkeypatch, fake)
     runpod.train_on_pod(tmp_path / "run", fake_pod, ["--steps", "5"], None, 30, 1.0)
     assert (tmp_path / "run" / "model.bin").read_bytes() == b"C381"
-    assert fake.requests[0] == ("POST", "/v1/pods")
-    assert fake.requests[-1] == ("DELETE", "/v1/pods/pod1")
+    assert fake.requests[0] == ("POST", "/v2/pods")
+    assert fake.requests[-1] == ("DELETE", "/v2/pods/pod1")
     assert ("POST", "/upload/train.json") in fake.requests
 
 
@@ -63,7 +68,22 @@ def test_the_pod_is_deleted_when_training_fails(monkeypatch, tmp_path, fake_pod)
     use(monkeypatch, fake)
     with pytest.raises(SystemExit):
         runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
-    assert fake.requests[-1] == ("DELETE", "/v1/pods/pod1")
+    assert fake.requests[-1] == ("DELETE", "/v2/pods/pod1")
+
+
+def test_a_full_gpu_type_falls_through_to_the_next(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod(full=3)
+    use(monkeypatch, fake)
+    runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert fake.requests[:4] == [("POST", "/v2/pods")] * 4
+
+
+def test_no_free_gpu_anywhere_stops_without_a_pod(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod(full=99)
+    use(monkeypatch, fake)
+    with pytest.raises(SystemExit, match="no capacity"):
+        runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert ("DELETE", "/v2/pods/pod1") not in fake.requests
 
 
 def test_pod_server_runs_the_trainer(monkeypatch, tmp_path):

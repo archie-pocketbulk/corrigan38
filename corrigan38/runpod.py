@@ -11,18 +11,19 @@ import httpx
 
 from . import net
 
-API = "https://rest.runpod.io/v1"
+API = "https://api.runpod.io/v2"
 IMAGE = "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime"
 GPUS = [
-    "NVIDIA RTX A4000",
-    "NVIDIA RTX A4500",
-    "NVIDIA RTX 4000 Ada Generation",
-    "NVIDIA RTX 2000 Ada Generation",
-    "NVIDIA L4",
     "NVIDIA RTX A5000",
+    "NVIDIA RTX A4000",
+    "NVIDIA RTX 4000 Ada Generation",
     "NVIDIA GeForce RTX 3090",
+    "NVIDIA RTX A4500",
     "NVIDIA GeForce RTX 4090",
+    "NVIDIA A40",
+    "NVIDIA L4",
 ]
+CLOUDS = ["COMMUNITY", "SECURE"]
 BOOT = "import base64,os;exec(base64.b64decode(os.environ['C38_BOOT']))"
 POLL_SECONDS = 10
 START_MINUTES = 8
@@ -35,20 +36,26 @@ def create_pod(key: str, token: str, max_min: float) -> dict:
         "C38_TOKEN": token,
         "C38_MAX_MIN": str(max_min),
     }
-    body = {
-        "name": "corrigan38",
-        "imageName": IMAGE,
-        "computeType": "GPU",
-        "gpuCount": 1,
-        "gpuTypeIds": GPUS,
-        "gpuTypePriority": "availability",
-        "containerDiskInGb": 20,
-        "volumeInGb": 0,
-        "ports": ["8000/http"],
-        "dockerStartCmd": ["python", "-c", BOOT],
-        "env": env,
-    }
-    return net.request("POST", f"{API}/pods", key, "RunPod", json=body).json()
+    detail = ""
+    for cloud in CLOUDS:
+        for gpu in GPUS:
+            body = {
+                "name": "corrigan38",
+                "image": IMAGE,
+                "gpu": {"id": gpu, "count": 1},
+                "cloud": cloud,
+                "disk": 20,
+                "ports": ["8000/http"],
+                "cmd": ["python", "-c", BOOT],
+                "env": env,
+            }
+            # RunPod v2 places one GPU type per request and answers 400 when it has none free
+            response = net.request("POST", f"{API}/pods", key, "RunPod", (400,), json=body)
+            if response.status_code != 400:
+                return response.json()
+            detail = response.json().get("detail", response.text[:200])
+    tried = len(CLOUDS) * len(GPUS)
+    raise SystemExit(f"RunPod placed no pod on any of {tried} GPU choices; last answer: {detail}")
 
 
 def delete_pod(key: str, pod_id: str) -> None:
@@ -128,7 +135,7 @@ def train_on_pod(
     token = secrets.token_hex(16)
     started = time.time()
     pod = create_pod(key, token, max_min)
-    per_hour = float(pod.get("costPerHr") or 0)
+    per_hour = float(pod.get("cost") or 0)
     print(f"pod {pod['id']} created at ${per_hour}/hour")
 
     def cost() -> float:

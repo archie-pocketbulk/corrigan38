@@ -9,7 +9,9 @@ REFUSED = {401: "the key was refused", 402: "the account is out of credit", 403:
 ATTEMPTS = 6
 
 
-def request(method: str, url: str, key: str | None, label: str, **kwargs) -> httpx.Response:
+def request(
+    method: str, url: str, key: str | None, label: str, accept: tuple = (), **kwargs
+) -> httpx.Response:
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     failure = ""
     for attempt in range(ATTEMPTS):
@@ -21,7 +23,7 @@ def request(method: str, url: str, key: str | None, label: str, **kwargs) -> htt
             status = response.status_code
             if status in REFUSED:
                 raise SystemExit(f"{label}: {REFUSED[status]} ({status})")
-            if status < 400:
+            if status < 400 or status in accept:
                 return response
             failure = f"{status} {response.text[:300]}"
             if status != 429 and status < 500:
