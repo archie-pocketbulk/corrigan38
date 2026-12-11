@@ -73,7 +73,7 @@ def frame(panel: Panel) -> list[str]:
     meter = panel.meter or Meter("", 0)
     stage = panel.stages[panel.stage - 1] if panel.stage else "starting"
     lines = [
-        f"corrigan38 {panel.name}: stage {panel.stage}/{len(panel.stages)} {stage}",
+        f"stage {panel.stage}/{len(panel.stages)} {stage}  ({panel.name})",
         f"  pairs     {panel.pairs:,} of {panel.target:,} accepted, {panel.rejected:,} rejected",
         f"  teacher   {panel.calls + meter.calls:,} calls, "
         f"${panel.spent + meter.cost:.2f} of ${panel.limit:.2f}",

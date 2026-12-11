@@ -4,6 +4,7 @@ then the whole build."""
 import copy
 import os
 import re
+import readline
 from pathlib import Path
 
 import yaml
@@ -43,9 +44,33 @@ def ask(prompt: str, default: str = "") -> str:
 def ask_lines(question: str) -> list[str]:
     print(question)
     lines = []
-    while line := ask("> "):
+    while line := ask("" if lines else "> "):
         lines.append(line)
     return lines
+
+
+def edit(prompt: str, text: str) -> str:
+    readline.set_startup_hook(lambda: readline.insert_text(text.replace("\n", " ")))
+    try:
+        return ask(prompt, text)
+    finally:
+        readline.set_startup_hook()
+
+
+def review(answers: dict) -> None:
+    while True:
+        keys = list(answers)
+        print("Your answers:")
+        for number, key in enumerate(keys, 1):
+            print(f"  {number}. {key}: {answers[key] or '(the teacher decides)'}")
+        choice = ask("Press enter to go on, or type a number to change that answer:\n> ")
+        if not choice:
+            return
+        if not choice.isdigit() or not 1 <= int(choice) <= len(keys):
+            print(f"type a number from 1 to {len(keys)}, or press enter")
+            continue
+        key = keys[int(choice) - 1]
+        answers[key] = edit(f"{key}:\n> ", answers[key])
 
 
 def follow_ups(chat, answers: dict) -> None:
@@ -87,6 +112,8 @@ def interview(chat) -> tuple[dict, list[str]]:
     follow_ups(chat, answers)
     examples = ask_lines("Any example inputs you care about? (empty line to finish)")
     answers["Example inputs"] = "; ".join(examples)
+    review(answers)
+    examples = [text.strip() for text in answers["Example inputs"].split(";") if text.strip()]
     return answers, examples
 
 

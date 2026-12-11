@@ -15,6 +15,7 @@ INTERVIEW = [
     "",
     "turn on the kitchen light",
     "",
+    "",
     "inputs up to 100 characters",
     "",
     "",

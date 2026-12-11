@@ -66,6 +66,9 @@ class Teacher:
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            # Qwen4 reasons by default: slower, and it can use up max_tokens before the JSON
+            "reasoning": {"enabled": False},
+            "chat_template_kwargs": {"enable_thinking": False},
         }
         reply = net.request("POST", self.url, self.key, f"teacher {self.url}", json=body).json()
         usage = reply.get("usage") or {}
