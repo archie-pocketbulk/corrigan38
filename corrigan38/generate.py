@@ -4,7 +4,7 @@ appended to data/pairs.jsonl as it arrives."""
 import random
 from collections import Counter
 
-from . import prompts
+from . import panel, prompts
 from .filters import Filter, make_filter, parse_pairs
 from .llm import Meter, parallel, teacher
 from .project import Project, append_jsonl, read_jsonl
@@ -94,7 +94,8 @@ def generate(
         print(f"{path} already has {len(pairs)} pairs")
         return 0
     spec = project.spec()
-    gate = make_filter(project.task, spec, pairs)
+    probes = read_jsonl(project.path("data", "probes.jsonl"))
+    gate = make_filter(project.task, spec, pairs + probes)
     chat = teacher(project, meter).chat
     rng = random.Random()
     rejected: Counter = Counter()
@@ -112,6 +113,7 @@ def generate(
         append_jsonl(path, kept)
         pairs.extend(kept)
         added.extend(kept)
+        panel.note(pairs=len(pairs), target=total, rejected=rejected.total())
         print(f"{len(pairs)}/{total} pairs, ${meter.cost:.3f}", flush=True)
 
     try:

@@ -3,8 +3,10 @@
 import json
 import random
 import re
+from pathlib import Path
 
 import httpx
+import yaml
 
 ROOMS = ["kitchen", "bedroom", "hall", "garage", "office", "bathroom"]
 DEVICES = ["light", "fan", "heater", "radio", "blinds"]
@@ -74,9 +76,24 @@ SMART_HOME = {
 }
 
 
-def command(rng: random.Random) -> dict:
-    room, device = rng.choice(ROOMS), rng.choice(DEVICES)
-    action = rng.choice(["on", "off"])
+DRAFT = {
+    "name": "Smart Home",
+    "kind": "generate",
+    "description": yaml.safe_load(
+        (Path(__file__).parents[1] / "examples/smart-home/task.yaml").read_text()
+    )["description"],
+    "input_max": 120,
+    "output_max": 200,
+    "examples": ["turn on the kitchen light"],
+}
+AREAS = [{"name": "garage devices", "description": "Commands for devices in the garage."}] + [
+    {"name": f"area {i}", "description": "Ordinary commands of one kind."} for i in range(1, 15)
+]
+
+
+def command(rng: random.Random, room: str = "", device: str = "", action: str = "") -> dict:
+    room, device = room or rng.choice(ROOMS), device or rng.choice(DEVICES)
+    action = action or rng.choice(["on", "off"])
     action_ = {"target": device, "room": room, "action": action}
     text = rng.choice(
         [
@@ -123,13 +140,43 @@ def numbered(prompt: str, prefix: str) -> list[tuple[int, str]]:
     return [(int(i), json.loads(text)) for i, text in found]
 
 
+def fail_case(text: str, rng: random.Random) -> dict:
+    """The right answer to a smart-home input, rephrasings of it and pairs like it."""
+    room = next(room for room in ROOMS if room in text)
+    device = next(device for device in DEVICES if device in text)
+    action = "off" if " off" in text else "on"
+    same = [command(rng, room, device, action) for _ in range(10)]
+    same = [p for p in same if "set the" not in p["input"]]
+    return {
+        "output": {"actions": [{"target": device, "room": room, "action": action}]},
+        "rephrasings": same,
+        "pairs": [command(rng, room) for _ in range(5)],
+    }
+
+
+def interview(prompt: str) -> str:
+    if "FOLLOW-UP QUESTIONS" in prompt:
+        questions = ["Which rooms should it know?", "What should it return for chit-chat?"]
+        return json.dumps({"questions": questions})
+    changed = "The user asks for this change" in prompt
+    return json.dumps({**DRAFT, "input_max": 100 if changed else 120})
+
+
 def reply_to(prompt: str, rng: random.Random) -> str:
     decide = "answers every question" in prompt
+    if "FOLLOW-UP QUESTIONS" in prompt or "DRAFT TASK" in prompt:
+        return interview(prompt)
+    if "TEST AREAS" in prompt:
+        return json.dumps({"areas": AREAS})
+    if "FAIL CASES" in prompt:
+        cases = numbered(prompt, "input: ")
+        return json.dumps([{"i": i, **fail_case(text, rng)} for i, text in cases])
     if "Design the generator" in prompt:
         return json.dumps(SPEC if decide else {**SPEC, **SMART_HOME})
     if "=== This batch ===" in prompt:
         count = int(re.search(r"Write (\d+) DIFFERENT", prompt).group(1))
-        write = ticket if decide else command
+        room = "garage" if "Brief: garage devices" in prompt else ""
+        write = ticket if decide else lambda rng: command(rng, room)
         return json.dumps([with_mistake(write(rng), rng) for _ in range(count)])
     if "For each numbered pair" in prompt:
         items = numbered(prompt, "input: ")

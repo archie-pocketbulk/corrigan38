@@ -21,7 +21,7 @@ class Runner:
 
 
 def load(project: Project, run: Path) -> Runner:
-    saved = json.loads(project.path("data", "tokenizer.json").read_text())
+    saved = json.loads((run / "tokenizer.json").read_text())
     model = reference.load((run / "model.bin").read_bytes())
     tok = Tokenizer(saved["pieces"])
     return Runner(project.task, model, tok, saved["entities"], saved["tag"])

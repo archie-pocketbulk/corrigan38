@@ -23,12 +23,14 @@ def make_project(tmp_path: Path, example: str) -> project.Project:
 
 
 def run_pipeline(directory: Path, steps: int = 200) -> None:
+    """The stage commands one by one, then `train`, which runs the stages that are left."""
     for command in (
         ["design"],
+        ["areas", "--workers", "1"],
         ["generate", "--n", "150", "--workers", "1"],
         ["check", "--workers", "1"],
         ["prepare"],
-        ["train", "--steps", str(steps)],
+        ["train", "--n", "150", "--steps", str(steps), "--workers", "1"],
         ["eval"],
         ["export"],
     ):
@@ -62,7 +64,11 @@ def test_improve_adds_data_and_trains_from_the_last_round(tmp_path, fake_teacher
     task = make_project(tmp_path, "ticket-triage")
     run_pipeline(tmp_path, steps=5)
     before = len(project.read_jsonl(task.path("data", "pairs.jsonl")))
+    last = project.latest_run(task)
     rounds.improve(task, 24, 1, cli.Meter("improve", 1), "", 10, False, 0)
     assert len(project.read_jsonl(task.path("data", "pairs.jsonl"))) >= before + 24
-    assert task.path("runs", "2", "eval.json").exists()
+    run = project.latest_run(task)
+    assert (run / "eval.json").exists()
+    assert json.loads((run / "result.json").read_text())["key"]
+    assert run != last
     assert any("got these held-out inputs wrong" in prompt for prompt in fake_teacher)

@@ -3,7 +3,7 @@ For decide tasks it labels each input `votes` times, and the vote shares become 
 
 from collections import Counter
 
-from . import prompts
+from . import panel, prompts
 from .filters import canonical_answers, extract_json, normalise
 from .llm import Meter, parallel, teacher
 from .project import Project, append_jsonl, read_jsonl
@@ -76,6 +76,7 @@ def check(project: Project, workers: int, meter: Meter, votes: int = 1) -> None:
             rows = vote_rows(chunk, reply, task["questions"])
         append_jsonl(path, rows)
         verdicts.update("kept" if row["ok"] else "rejected" for row in rows)
+        panel.note(pairs=verdicts["kept"], target=len(todo), rejected=verdicts["rejected"])
         print(f"checked {verdicts.total()}/{len(todo)}, ${meter.cost:.3f}", flush=True)
 
     batches = (todo[i : i + BATCH] for i in range(0, len(todo), BATCH))

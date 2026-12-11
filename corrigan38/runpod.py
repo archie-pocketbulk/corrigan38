@@ -107,10 +107,11 @@ def run_on_pod(
 
 def train_on_pod(
     run: Path, data: Path, args: list[str], init: Path | None, max_min: float, max_cost: float
-) -> None:
+) -> float:
+    """Trains on a new pod, always deletes it, and returns its approximate cost in dollars."""
     key = os.environ.get("RUNPOD_API_KEY")
     if not key:
-        raise SystemExit("RUNPOD_API_KEY is not set (see .env.example)")
+        raise SystemExit("RUNPOD_API_KEY is not set: fill the line RUNPOD_API_KEY= in .env")
     uploads = {"train.py": Path(__file__).parent / "train.py", "train.json": data}
     pod_args = [
         "--data",
@@ -140,3 +141,4 @@ def train_on_pod(
     finally:
         delete_pod(key, pod["id"])
         print(f"pod deleted after {(time.time() - started) / 60:.0f} min, about ${cost():.3f}")
+    return cost()

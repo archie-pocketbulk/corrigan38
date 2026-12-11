@@ -29,6 +29,8 @@ def task_block(task: dict, spec: dict | None = None) -> str:
     if types:
         text += "ENTITIES: list every value of these types that the input contains:\n"
         text += "".join(f"- {t['name']}: {t['description']}\n" for t in types)
+    if task.get("examples"):
+        text += "Inputs the user cares about:\n" + "".join(f"- {e}\n" for e in task["examples"])
     return text
 
 
@@ -161,3 +163,75 @@ return JSON with these keys:
 - "focus": one paragraph of instructions for the data writers, aimed at these failures
 - "examples": up to 12 correct pairs that cover the failures. {pair_format(task, spec)}"""
     return f"You improve training data for tiny language models. {JSON_OBJECT}", user
+
+
+def areas(task: dict, spec: dict, count: int) -> tuple[str, str]:
+    edge_cases = "; ".join(spec.get("edge_cases", [])) or "(none listed)"
+    user = f"""TEST AREAS. A tiny model will be trained for this task.
+
+{task_block(task, spec)}
+Edge cases: {edge_cases}
+
+You are its QA engineer. List {count} test areas: kinds of input that real users send and that \
+the model must get exactly right. Cover every single thing the task asks for, one area each \
+(every kind of action, value and option, several requests in one input, errors and unsupported \
+requests, ambiguity), then the edge cases, one or two areas each, and areas that combine \
+several, because those are where small models break.
+
+Return {{"areas": [{{"name": "at most 4 words", "description": "2 or 3 sentences: what inputs \
+to write, what makes them tricky, what the output must look like, and two sample inputs"}}]}}"""
+    return f"You are a meticulous QA engineer for tiny language models. {JSON_OBJECT}", user
+
+
+def fails(task: dict, spec: dict, cases: list[dict], per: int) -> tuple[str, str]:
+    listed = "\n".join(
+        f"{i}. input: {json.dumps(case['input'], ensure_ascii=False)}\n"
+        f"   model said: {json.dumps(case['got'], ensure_ascii=False)}\n"
+        f"   the user says: {case.get('answer') or case.get('problem')}"
+        for i, case in enumerate(cases, 1)
+    )
+    user = f"""{task_block(task, spec)}
+FAIL CASES. The trained model got these inputs wrong, and the user said what was wrong:
+{listed}
+
+For each numbered case return:
+- "output": the exactly right output for its input, following the user
+- "rephrasings": {per} NEW pairs whose inputs mean exactly the same as the case, so the same \
+output is right; vary the wording, word order, length and tone, and add the odd typo
+- "pairs": {per // 2} NEW pairs on the same theme with other values or details, each with its \
+own right output
+{pair_format(task, spec)}
+Return [{{"i": 1, "output": ..., "rephrasings": [...], "pairs": [...]}}, ...], one per case."""
+    return f"You write training data for a tiny language model. {JSON_ARRAY}", user
+
+
+def interview_text(answers: dict) -> str:
+    return "\n".join(f"{question}: {answer}" for question, answer in answers.items() if answer)
+
+
+def follow_ups(answers: dict) -> tuple[str, str]:
+    user = f"""FOLLOW-UP QUESTIONS. Someone wants a tiny on-device model. What they said so far:
+{interview_text(answers)}
+
+Write up to 4 short questions whose answers would most change the training data: allowed \
+values, defaults, what an unsupported or unclear input should return. Ask nothing that is \
+settled above. Return {{"questions": ["...", ...]}}"""
+    return f"You help people specify tiny language models. {JSON_OBJECT}", user
+
+
+def draft_task(answers: dict, previous: str = "", change: str = "") -> tuple[str, str]:
+    revise = f"\nThe current draft:\n{previous}\nThe user asks for this change: {change}\n"
+    user = f"""DRAFT TASK. Write the task for a tiny on-device model from this interview:
+{interview_text(answers)}
+{revise if change else ""}
+Return one JSON object with these keys:
+- "name": a short lower-case name with hyphens
+- "kind": "generate" for JSON or text output, "decide" for a decision
+- "description": 4 to 10 sentences a data writer can follow: the exact output format with every \
+key and allowed value, the defaults, and what unsupported or unclear input returns
+- "questions": decide only: [{{"id": "snake_case", "type": "yes_no" or "choice", \
+"instructions": "...", "options": [...] for choice}}]
+- "input_max": the longest input in characters, at most 300
+- "output_max": generate only, the longest output in characters
+- "examples": the example inputs from the interview"""
+    return f"You help people specify tiny language models. {JSON_OBJECT}", user

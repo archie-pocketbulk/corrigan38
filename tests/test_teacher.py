@@ -78,7 +78,8 @@ def test_parallel_stops_at_max_cost():
         return job
 
     llm.parallel(iter(range(100)), work, 1, meter, lambda job, result: handled.append(result))
-    assert handled == [0, 1, 2]
+    assert handled == [0, 1]
+    assert meter.cost <= meter.max_cost
 
 
 def test_extract_json_survives_fences_commas_and_cut_off_arrays():

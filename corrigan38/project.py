@@ -34,6 +34,14 @@ questions:
 """
 
 
+DEFAULT_TEACHER = {
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "qwen/qwen4-35b-a3b",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "price": [0.024, 0.144],
+}
+
+
 @dataclass
 class Project:
     dir: Path
@@ -99,22 +107,29 @@ def check_questions(task: dict) -> None:
     task["entity_question"] = tagging[0] if tagging else None
 
 
+def check_task(task, where: str) -> dict:
+    """The task with its defaults filled in; SystemExit says what is wrong."""
+    if not isinstance(task, dict) or task.get("kind") not in ("generate", "decide"):
+        raise SystemExit(f"{where}: kind must be generate or decide")
+    if not str(task.get("description", "")).strip():
+        raise SystemExit(f"{where}: description is empty")
+    task.setdefault("input_max", 160)
+    task.setdefault("output_max", 200)
+    task.setdefault("check", True)
+    task.setdefault("teacher", dict(DEFAULT_TEACHER))
+    task["examples"] = [str(text) for text in task.get("examples") or []]
+    if task["kind"] == "decide":
+        check_questions(task)
+    return task
+
+
 def load(directory: str | Path) -> Project:
     directory = Path(directory)
     path = directory / "task.yaml"
     if not path.exists():
-        raise SystemExit(f"{path} not found: run `corrigan38 new {directory}` first")
-    task = yaml.safe_load(path.read_text())
-    if task.get("kind") not in ("generate", "decide"):
-        raise SystemExit(f"{path}: kind must be generate or decide")
-    if not str(task.get("description", "")).strip():
-        raise SystemExit(f"{path}: description is empty")
+        raise SystemExit(f"{path} not found: run `corrigan38 train` or `corrigan38 new` first")
+    task = check_task(yaml.safe_load(path.read_text()), str(path))
     task.setdefault("name", directory.name)
-    task.setdefault("input_max", 160)
-    task.setdefault("output_max", 200)
-    task.setdefault("check", True)
-    if task["kind"] == "decide":
-        check_questions(task)
     load_env(directory)
     return Project(directory, task)
 
@@ -127,6 +142,11 @@ def load_env(directory: Path) -> None:
             name, equals, value = line.partition("=")
             if equals and not line.lstrip().startswith("#"):
                 os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
+def write_json(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=1, ensure_ascii=False))
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -163,4 +183,4 @@ def best_run(project: Project) -> Path:
     scored = [run for run in runs(project) if (run / "eval.json").exists()]
     if not scored:
         return latest_run(project)
-    return max(scored, key=lambda run: json.loads((run / "eval.json").read_text())["accuracy"])
+    return max(scored, key=lambda run: json.loads((run / "eval.json").read_text())["score"])

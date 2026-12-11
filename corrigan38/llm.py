@@ -19,6 +19,7 @@ class Meter:
     tokens_in: int = 0
     tokens_out: int = 0
     cost: float = 0.0
+    first_guess: float = 0.002
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def add(self, tokens_in: int, tokens_out: int, cost: float) -> None:
@@ -28,8 +29,15 @@ class Meter:
             self.tokens_out += tokens_out
             self.cost += cost
 
-    def spent(self) -> bool:
-        return self.cost >= self.max_cost
+    def charge(self, cost: float) -> None:
+        with self.lock:
+            self.cost += cost
+
+    def spent(self, pending: int = 0) -> bool:
+        """Whether the cost, with `pending` more calls at the average cost so far, reaches the
+        limit; so calls in flight cannot take a stage over it."""
+        per_call = self.cost / self.calls if self.calls else self.first_guess
+        return self.cost + pending * per_call >= self.max_cost
 
     def report(self) -> str:
         return (
@@ -49,6 +57,9 @@ class Teacher:
     def chat(
         self, system: str, user: str, temperature: float = 0.8, max_tokens: int = 4000
     ) -> str:
+        if self.meter.cost >= self.meter.max_cost:
+            limit = f"${self.meter.max_cost:.2f}"
+            raise SystemExit(f"{self.meter.stage}: its {limit} budget is spent; raise --max-cost")
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         body = {
             "model": self.model,
@@ -75,7 +86,8 @@ def teacher(project: Project, meter: Meter) -> Teacher:
     key_name = config.get("api_key_env") or ""
     key = os.environ.get(key_name) if key_name else None
     if not key and "openrouter.ai" in base_url:
-        raise SystemExit(f"{key_name or 'OPENROUTER_API_KEY'} is not set (see .env.example)")
+        name = key_name or "OPENROUTER_API_KEY"
+        raise SystemExit(f"{name} is not set: fill the line {name}= in .env (see .env.example)")
     url = base_url.rstrip("/") + "/chat/completions"
     return Teacher(url, model, key, config.get("price") or [0.0, 0.0], meter)
 
@@ -85,7 +97,7 @@ def parallel(jobs: Iterator, work: Callable, workers: int, meter: Meter, handle:
     with ThreadPoolExecutor(workers) as pool:
         running: dict = {}
         while True:
-            while len(running) < workers and not meter.spent():
+            while len(running) < workers and not meter.spent(len(running) + 1):
                 job = next(jobs, None)
                 if job is None:
                     break
@@ -95,5 +107,5 @@ def parallel(jobs: Iterator, work: Callable, workers: int, meter: Meter, handle:
             done, _ = wait(running, return_when=FIRST_COMPLETED)
             for future in done:
                 handle(running.pop(future), future.result())
-    if meter.spent():
-        print(f"stopped at --max-cost ${meter.max_cost:g}; run again to continue")
+    if meter.spent(1):
+        print(f"stopped at the ${meter.max_cost:.2f} limit; run again with more to continue")

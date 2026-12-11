@@ -56,14 +56,19 @@ def add_noise(text: str, rng: random.Random) -> str:
 
 def usable_pairs(project: Project) -> list[dict]:
     checked = {normalise(r["input"]): r for r in read_jsonl(project.path("data", "checked.jsonl"))}
+    tests = read_jsonl(project.path("data", "probes.jsonl"))
+    tests += read_jsonl(project.path("data", "fails.jsonl"))
+    never = {normalise(pair["input"]) for pair in tests}
     usable, rejected = [], 0
     for pair in read_jsonl(project.path("data", "pairs.jsonl")):
         verdict = checked.get(normalise(pair["input"]), {})
-        if verdict.get("ok", True):
+        if normalise(pair["input"]) in never:
+            rejected += 1
+        elif verdict.get("ok", True):
             usable.append({**pair, "shares": verdict.get("shares")})
         else:
             rejected += 1
-    print(f"{len(usable)} pairs, {rejected} dropped by the check")
+    print(f"{len(usable)} pairs, {rejected} dropped by the check or kept for testing")
     if len(usable) < 20:
         raise SystemExit("fewer than 20 usable pairs: run generate first")
     return usable

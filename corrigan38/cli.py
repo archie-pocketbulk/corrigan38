@@ -3,10 +3,12 @@
 import argparse
 from pathlib import Path
 
-from . import project, rounds, runner
+from . import pipeline, project, rounds, runner, wizard
+from .areas import areas
 from .check import check
 from .design import design
 from .export import export
+from .fix import fix
 from .generate import generate
 from .llm import Meter
 from .prepare import prepare
@@ -15,7 +17,7 @@ FLAGS = {
     "--kind": {"choices": ["generate", "decide"], "default": "generate"},
     "--n": {
         "type": int,
-        "help": "pairs in total (generate, default 5000) or to add (improve, 500)",
+        "help": "pairs in total (generate and train, default 5000) or to add (improve, 500)",
     },
     "--workers": {"type": int, "default": 16, "help": "teacher requests at once"},
     "--max-cost": {"type": float, "default": 1.0, "help": "stop after this many dollars"},
@@ -27,21 +29,44 @@ FLAGS = {
     "text": {"help": "the input to answer"},
 }
 COMMANDS = {
-    "new": ("create a project folder with task.yaml", ["--kind"]),
-    "design": ("the teacher writes spec.json", ["--max-cost"]),
-    "generate": ("the teacher writes data/pairs.jsonl", ["--n", "--workers", "--max-cost"]),
-    "check": ("the teacher re-checks every label", ["--workers", "--max-cost", "--votes"]),
-    "prepare": ("placeholders, tokenizer, split and model size", []),
-    "train": ("train a model into runs/<n>/", ["--runpod", "--steps", "--max-min", "--max-cost"]),
-    "eval": ("accuracy on the held-out pairs, and the misses", []),
+    "train": (
+        "build a model: asks what to build, or continues the project you name",
+        ["--max-cost", "--runpod", "--n", "--steps", "--max-min", "--workers"],
+    ),
+    "fix": (
+        "try the model, mark wrong answers, then improve it",
+        ["--max-cost", "--runpod", "--steps", "--max-min", "--workers"],
+    ),
+    "run": ("try the model on this computer", ["text"]),
+    "export": ("C headers, Arduino sketch and PC program in export/", []),
+    "new": ("step by step: create a project folder with task.yaml", ["--kind"]),
+    "design": ("step by step: the teacher writes spec.json", ["--max-cost"]),
+    "areas": (
+        "step by step: the teacher writes test areas and pairs",
+        ["--workers", "--max-cost"],
+    ),
+    "generate": ("step by step: the teacher writes pairs", ["--n", "--workers", "--max-cost"]),
+    "check": (
+        "step by step: the teacher re-checks every label",
+        ["--workers", "--max-cost", "--votes"],
+    ),
+    "prepare": ("step by step: placeholders, tokenizer, split and model size", []),
+    "eval": ("accuracy on the held-out pairs, the test areas and the fail cases", []),
     "improve": (
-        "learn from the misses and train again",
+        "learn from the misses and the weakest test areas, and train again",
         ["--n", "--note", "--workers", "--max-cost", "--steps", "--runpod", "--max-min"],
     ),
-    "export": ("C headers, Arduino sketch and PC program in export/", []),
-    "run": ("try the model on this computer", ["text"]),
 }
-PAID = ("design", "generate", "check", "improve")
+PAID = ("design", "areas", "generate", "check", "improve")
+GUIDED = ("train", "fix")
+SETTINGS = {
+    "max_cost": "limit",
+    "runpod": "pod",
+    "n": "pairs",
+    "steps": "steps",
+    "max_min": "max_min",
+    "workers": "workers",
+}
 
 
 def parser() -> argparse.ArgumentParser:
@@ -49,15 +74,19 @@ def parser() -> argparse.ArgumentParser:
     commands = main.add_subparsers(dest="command", required=True)
     for name, (help, flags) in COMMANDS.items():
         command = commands.add_parser(name, help=help, description=help)
-        command.add_argument("project", help="the project folder")
+        optional = {"nargs": "?"} if name == "train" else {}
+        command.add_argument("project", help="the project folder", **optional)
+        unset = {"default": None} if name in GUIDED else {}
         for flag in flags:
-            command.add_argument(flag, **FLAGS[flag])
+            command.add_argument(flag, **{**FLAGS[flag], **unset})
     return main
 
 
 def paid(task: project.Project, args: argparse.Namespace, meter: Meter) -> None:
     if args.command == "design":
         design(task, meter)
+    elif args.command == "areas":
+        areas(task, meter, args.workers)
     elif args.command == "generate":
         generate(task, args.n or 5000, args.workers, meter)
     elif args.command == "check":
@@ -92,7 +121,17 @@ def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
     if args.command == "new":
         path = project.create(Path(args.project), args.kind)
-        print(f"wrote {path}: describe the task, then run `corrigan38 design {args.project}`")
+        print(f"wrote {path}: describe the task, then run `corrigan38 train {args.project}`")
+        return
+    if args.command in GUIDED:
+        given = {key: getattr(args, flag, None) for flag, key in SETTINGS.items()}
+        changes = {key: value for key, value in given.items() if value is not None}
+        if not args.project:
+            wizard.start(changes)
+        elif args.command == "train":
+            pipeline.build(project.load(args.project), changes)
+        else:
+            fix(project.load(args.project), changes)
         return
     task = project.load(args.project)
     if args.command in PAID:
@@ -103,8 +142,6 @@ def main(argv: list[str] | None = None) -> None:
             print(meter.report())
     elif args.command == "prepare":
         prepare(task)
-    elif args.command == "train":
-        rounds.train_stage(task, args.steps, None, args.runpod, args.max_min, args.max_cost)
     elif args.command == "eval":
         rounds.evaluate(task)
     elif args.command == "export":
