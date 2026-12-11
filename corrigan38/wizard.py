@@ -99,7 +99,7 @@ def follow_ups(chat, answers: dict) -> None:
 def interview(chat) -> tuple[dict, list[str]]:
     answers = {"What to build": ask("What would you like to build?\n> ")}
     if not answers["What to build"]:
-        raise SystemExit("say what the model should do, then run `corrigan38 train` again")
+        raise SystemExit("say what the model should do, then run `uv run corrigan38 train` again")
     form = ask(
         "Should it answer with JSON, plain text, or a decision "
         "(yes/no or one of a few labels)?\n> "

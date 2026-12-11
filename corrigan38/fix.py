@@ -196,6 +196,6 @@ def fix(project: Project, changes: dict) -> None:
         print("no new fail cases")
         return
     if ask(f"Improve the model with {len(todo)} new fail cases now? [Y/n]: ") in ("n", "N", "no"):
-        print("they are kept in data/fails.jsonl; run `corrigan38 fix` again to improve later")
+        print("kept in data/fails.jsonl; `uv run corrigan38 fix` again improves from them")
         return
     learn(project, changes, meter, todo)

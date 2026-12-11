@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
     if args.command == "new":
         path = project.create(Path(args.project), args.kind)
-        print(f"wrote {path}: describe the task, then run `corrigan38 train {args.project}`")
+        print(f"wrote {path}: describe the task, then `uv run corrigan38 train {args.project}`")
         return
     if args.command in GUIDED:
         given = {key: getattr(args, flag, None) for flag, key in SETTINGS.items()}

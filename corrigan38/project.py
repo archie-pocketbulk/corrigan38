@@ -55,7 +55,7 @@ class Project:
     def spec(self) -> dict:
         path = self.path("spec.json")
         if not path.exists():
-            raise SystemExit(f"{path} is missing: run `corrigan38 design {self.dir}` first")
+            raise SystemExit(f"{path} is missing: run `uv run corrigan38 design {self.dir}` first")
         return json.loads(path.read_text())
 
 
@@ -133,7 +133,7 @@ def load(directory: str | Path) -> Project:
     directory = Path(directory)
     path = directory / "task.yaml"
     if not path.exists():
-        raise SystemExit(f"{path} not found: run `corrigan38 train` or `corrigan38 new` first")
+        raise SystemExit(f"{path} not found: start with `uv run corrigan38 train`")
     task = check_task(yaml.safe_load(path.read_text()), str(path))
     task.setdefault("name", directory.name)
     load_env(directory)

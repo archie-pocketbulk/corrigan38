@@ -39,7 +39,7 @@ def train_stage(
     """Trains a new run, unless a finished run has the same data, settings and start weights."""
     data = project.path("data", "train.json")
     if not data.exists():
-        raise SystemExit(f"{data} is missing: run `corrigan38 prepare {project.dir}` first")
+        raise SystemExit(f"{data} is missing: run `uv run corrigan38 prepare {project.dir}` first")
     plan = json.loads(data.read_text())["plan"]
     steps = steps or plan["steps"]
     args = ["--steps", str(steps), "--batch", str(plan["batch"]), "--lr", str(plan["lr"])]
