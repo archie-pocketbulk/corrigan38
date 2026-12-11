@@ -153,6 +153,14 @@ A {sizing.parameters(config) // 1000}k-parameter ternary transformer made by cor
     cc -O2 pc.c -o pc -lm
     echo "your input" | ./pc
 
+## Run it in a web page
+
+    zig cc -target wasm32-wasi -mexec-model=reactor -O2 -s wasm.c -o model.wasm
+
+`model.wasm` holds the model and needs no imports. Call `_initialize()` once, write the input
+as UTF-8 with a zero byte into the buffer at `c38_input()`, then `c38_run()` returns where the
+answer starts. `docs/index.html` in the corrigan38 repo shows it.
+
 ## Flash an ESP32
 
 1. Open `corrigan38/corrigan38.ino` in the Arduino IDE with the esp32 boards package.
@@ -184,7 +192,8 @@ def export(project: Project) -> Path:
     (sketch / "vocab.h").write_text(vocab_h(model.tok, questions, tagging_of(model)))
     for name in SKETCH_FILES:
         shutil.copy(RUNTIME / name, sketch / name)
-    shutil.copy(RUNTIME / "pc.c", out / "pc.c")
+    for name in ("pc.c", "wasm.c"):
+        shutil.copy(RUNTIME / name, out / name)
     (out / "README.md").write_text(readme(project.task, model.model.config, len(blob), run.name))
     print(f"wrote {out} from run {run.name}")
     return out

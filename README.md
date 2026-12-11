@@ -2,6 +2,10 @@
 
 Describe a task in plain words and get a tiny model that runs offline on an ESP32.
 
+**[Try the TV remote demo](https://archie-pocketbulk.github.io/corrigan38/)**: a 1M-parameter
+model made with corrigan38, running in your browser as 530 KB of WebAssembly built from the same C
+code as the ESP32 runtime. The page is `docs/index.html`; GitHub Pages serves it from `docs/`.
+
 A strong model, the planner, plans the work in a few calls: the task, the data design, the test
 areas and what is missing. A cheap open model, the teacher, writes and checks thousands of
 training pairs. corrigan38 trains a

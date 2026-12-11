@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Remote Demo · corrigan38</title>
+<meta name="description" content="A 1M-parameter model in 530 KB of WebAssembly turns what you say into TV remote commands, in your browser. The same C code runs on an ESP32.">
+<style>
+  :root {
+    --bg: #fafaf9; --fg: #292524; --muted: #57534e; --line: #e7e5e4; --card: #f5f5f4;
+    --accent: #1d4ed8; --chip: #e7e5e4; --chip-hover: #d6d3d1;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(#theme:checked)) {
+      --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --line: #44403c; --card: #292524;
+      --accent: #93c5fd; --chip: #44403c; --chip-hover: #57534e; color-scheme: dark;
+    }
+  }
+  :root:has(#theme:checked) {
+    --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --line: #44403c; --card: #292524;
+    --accent: #93c5fd; --chip: #44403c; --chip-hover: #57534e; color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:has(#theme:checked) {
+      --bg: #fafaf9; --fg: #292524; --muted: #57534e; --line: #e7e5e4; --card: #f5f5f4;
+      --accent: #1d4ed8; --chip: #e7e5e4; --chip-hover: #d6d3d1; color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font-size: 1.125rem; line-height: 1.6;
+    font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+  }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 46rem; margin: 0 auto; padding: 0 16px; }
+  header { border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  header strong { font-size: 1.15rem; }
+  header nav { display: flex; align-items: center; gap: 4px; }
+  header nav a, .toggle {
+    display: inline-flex; align-items: center; justify-content: center; height: 44px;
+    min-width: 44px; padding: 0 12px; border-radius: 999px; color: var(--muted);
+    text-decoration: none; cursor: pointer;
+  }
+  header nav a:hover, .toggle:hover { background: var(--chip); color: var(--fg); }
+  #theme { position: fixed; opacity: 0; pointer-events: none; }
+  #theme:focus-visible + .toggle { outline: 2px solid var(--accent); }
+  main { padding: 2.5rem 0 3rem; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.4rem; margin: 2.5rem 0 .75rem; }
+  .lede { color: var(--muted); margin: 0 0 1.75rem; }
+
+  .tv { background: #0c0a09; border-radius: 18px; padding: 12px 12px 22px; position: relative; }
+  .tv::after {
+    content: ''; position: absolute; bottom: 8px; left: 50%; width: 6px; height: 6px;
+    margin-left: -3px; border-radius: 50%; background: #dc2626;
+  }
+  .tv.on::after { background: #22c55e; }
+  .screen {
+    aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; position: relative;
+    background: #000; color: #fff; font-family: system-ui, sans-serif;
+    transition: filter .4s;
+  }
+  .tv:not(.on) .screen > * { display: none; }
+  .scene {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; padding: 1rem;
+    transition: background .5s;
+  }
+  .scene .big { font-size: clamp(1.4rem, 6vw, 2.6rem); font-weight: 700; letter-spacing: .02em; }
+  .scene .small { opacity: .8; font-size: clamp(.8rem, 2.5vw, 1rem); }
+  .badge {
+    position: absolute; background: rgba(0,0,0,.55); border-radius: 6px; padding: 2px 8px;
+    font-size: clamp(.65rem, 2vw, .85rem);
+  }
+  .source { top: 10px; left: 10px; }
+  .status { top: 10px; right: 10px; display: flex; gap: 6px; background: none; padding: 0; }
+  .status span { background: rgba(0,0,0,.55); border-radius: 6px; padding: 2px 8px; }
+  .volume {
+    bottom: 12px; left: 50%; transform: translateX(-50%); width: 55%; padding: 6px 10px;
+    display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .3s;
+  }
+  .volume.show { opacity: 1; }
+  .volume .bar { flex: 1; height: 6px; background: rgba(255,255,255,.25); border-radius: 3px; }
+  .volume .fill { height: 100%; background: #fff; border-radius: 3px; width: 0; }
+  .panel {
+    position: absolute; inset: 12% 14%; background: rgba(28,25,23,.92); border-radius: 10px;
+    padding: 12px; display: none; flex-direction: column; gap: 8px;
+    font-size: clamp(.7rem, 2.2vw, .95rem);
+  }
+  .panel.show { display: flex; }
+  .panel h3 { margin: 0; font-size: 1em; opacity: .8; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: 1; }
+  .tiles div {
+    background: rgba(255,255,255,.1); border-radius: 6px; display: flex; align-items: center;
+    justify-content: center; border: 2px solid transparent;
+  }
+  .tiles div.focus { border-color: #fff; background: rgba(255,255,255,.22); }
+  .caption {
+    position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%); display: none;
+    background: rgba(0,0,0,.75); padding: 2px 10px; font-size: clamp(.7rem, 2.2vw, .95rem);
+    white-space: nowrap;
+  }
+  .caption.show { display: block; }
+  .toast {
+    position: absolute; bottom: 12px; right: 12px; background: rgba(0,0,0,.6); opacity: 0;
+    transition: opacity .3s;
+  }
+  .toast.show { opacity: 1; }
+
+  form { display: flex; gap: 8px; margin-top: 1.25rem; }
+  input[type=text] {
+    flex: 1; min-width: 0; font: inherit; padding: 10px 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg);
+  }
+  button {
+    font: inherit; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
+    background: var(--fg); color: var(--bg);
+  }
+  button.mic { background: var(--chip); color: var(--fg); padding: 10px 14px; }
+  button.mic.listening { background: #dc2626; color: #fff; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 1rem 0 0; padding: 0; list-style: none; }
+  .chips button {
+    background: var(--chip); color: var(--fg); font-size: .95rem; padding: 6px 14px;
+  }
+  .chips button:hover { background: var(--chip-hover); }
+  .said {
+    margin-top: 1.25rem; padding: 12px 14px; border-radius: 10px; background: var(--card);
+    border: 1px solid var(--line); font-size: .95rem;
+  }
+  .said code { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; word-break: break-word; }
+  .said .meta { color: var(--muted); font-size: .85rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 0; }
+  td:last-child { text-align: right; }
+  footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .95rem; }
+  footer .wrap { padding-top: 1.25rem; padding-bottom: 2rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <strong>corrigan38</strong>
+    <nav>
+      <a href="https://github.com/archie-pocketbulk/corrigan38">GitHub</a>
+      <input id="theme" type="checkbox" role="switch" aria-label="Dark mode">
+      <label for="theme" class="toggle" title="Switch theme" aria-hidden="true">◐</label>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>A TV remote that understands you</h1>
+  <p class="lede">Type what you would say to your TV. A model of one million parameters turns it into
+    remote commands, right here in your browser: 530 KB of WebAssembly built from the same C code
+    that runs on a $5 ESP32.</p>
+
+  <div class="tv on" id="tv">
+    <div class="screen">
+      <div class="scene" id="scene"><div class="big" id="big"></div><div class="small" id="small"></div></div>
+      <div class="badge source" id="source"></div>
+      <div class="badge status" id="status"></div>
+      <div class="caption" id="caption">[ upbeat music ]</div>
+      <div class="panel" id="panel"><h3 id="panel-title"></h3><div class="tiles" id="tiles"></div></div>
+      <div class="badge volume" id="volume"><span id="volume-icon">🔊</span><div class="bar"><div class="fill" id="volume-fill"></div></div><span id="volume-level"></span></div>
+      <div class="badge toast" id="toast"></div>
+    </div>
+  </div>
+
+  <form id="form">
+    <input id="text" type="text" aria-label="What to say to the TV" maxlength="200" autocomplete="off" placeholder="Loading the model…" disabled>
+    <button type="button" class="mic" id="mic" hidden aria-label="Speak">🎤</button>
+    <button id="send" disabled>Send</button>
+  </form>
+  <ul class="chips" id="chips"></ul>
+  <div class="said" id="said" aria-live="polite"><span class="meta">The model's answer appears here.</span></div>
+
+  <h2>How it works</h2>
+  <p>A large model wrote and checked about 20,000 example commands. corrigan38 trained a ternary
+    transformer on them: every weight is −1, 0 or +1. The model reads your words and writes a short
+    JSON list of actions, which this page plays on the TV above. Nothing leaves your device.</p>
+  <table>
+    <tr><td>Parameters</td><td>1.0 million</td></tr>
+    <tr><td>Model size</td><td>472 KB</td></tr>
+    <tr><td>Working memory</td><td>71 KB</td></tr>
+    <tr><td>Right on held-out commands</td><td>80%</td></tr>
+    <tr><td>Training cost</td><td>about $1.60</td></tr>
+  </table>
+  <p>It still gets things wrong: try a few and you will find some. Make your own model, for any
+    short task, with <a href="https://github.com/archie-pocketbulk/corrigan38">corrigan38</a>.</p>
+</main>
+
+<footer><div class="wrap">corrigan38 · MIT licence · the model runs in your browser, nothing is sent anywhere.</div></footer>
+
+<script>
+(function () {
+  var stored;
+  var theme = document.getElementById('theme');
+  try { stored = localStorage.getItem('theme'); } catch (e) {}
+  if (stored) theme.checked = (stored === 'dark') !== matchMedia('(prefers-color-scheme: dark)').matches;
+  theme.addEventListener('change', function () {
+    var dark = theme.checked !== matchMedia('(prefers-color-scheme: dark)').matches;
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+  });
+})();
+
+const EXAMPLES = [
+  'turn it up a bit', 'put netflix on', 'switch to hdmi 2', "it's way too loud",
+  'skip forward three times', 'subtitles on please', 'turn off in 30 minutes',
+  'go to the home screen', 'pause it', 'turn the telly off',
+];
+const APPS = {
+  netflix: ['Netflix', '#b20710'], youtube: ['YouTube', '#cc0000'], youtube_tv: ['YouTube TV', '#cc0000'],
+  prime_video: ['Prime Video', '#00a8e1'], disney_plus: ['Disney+', '#113ccf'], apple_tv: ['Apple TV', '#333'],
+  bbc_iplayer: ['BBC iPlayer', '#e6007e'], itvx: ['ITVX', '#102c3d'], channel_4: ['Channel 4', '#2d2d6e'],
+  my5: ['My5', '#7a1fa2'], uktv_play: ['U', '#1f6f5c'], now_tv: ['NOW', '#0b8a4f'], sky_go: ['Sky Go', '#0072c9'],
+};
+const MENUS = {
+  home: ['Home', ['Live TV', 'Netflix', 'YouTube', 'iPlayer', 'Prime Video', 'Disney+', 'Inputs', 'Search', 'Settings']],
+  menu: ['Menu', ['Picture', 'Sound', 'Captions', 'Audio track', 'Aspect ratio', 'Sleep timer', 'Inputs', 'Network', 'About']],
+  settings: ['Settings', ['Picture', 'Sound', 'Network', 'Accessibility', 'Apps', 'Remote', 'Updates', 'Privacy', 'About']],
+  guide: ['Guide', ['1 · News', '2 · Drama', '3 · Sport', '4 · Film', '5 · Kids', '6 · Music', '7 · Docs', '8 · Comedy', '9 · Quiz']],
+  search: ['Search', ['Films', 'Series', 'Sport', 'Kids', 'News', 'Music', 'Docs', 'Comedy', 'Live']],
+  inputs: ['Inputs', ['TV', 'HDMI 1', 'HDMI 2', 'HDMI 3', 'HDMI 4', 'AV', 'USB', 'Bluetooth', 'Cast']],
+};
+const PICTURES = ['standard', 'vivid', 'cinema', 'sport', 'game'];
+const ASPECTS = ['16:9', '4:3', 'zoom', 'fit'];
+const state = {
+  power: true, volume: 20, muted: false, channel: '1', previous: '1', app: null, input: 'tv',
+  playback: 'playing', captions: false, sleep: null, panel: null, focus: 0, picture: 0, aspect: 0,
+  audio: 1, recording: false,
+};
+const $ = (id) => document.getElementById(id);
+let toastTimer, volumeTimer;
+
+function say(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2200);
+}
+
+function showVolume() {
+  $('volume').classList.add('show');
+  clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => $('volume').classList.remove('show'), 2200);
+}
+
+function openPanel(name) {
+  state.panel = name;
+  state.focus = 0;
+}
+
+function move(dx, dy, count) {
+  if (!state.panel) return say('Nothing to move around in');
+  for (let i = 0; i < count; i++) {
+    const row = Math.floor(state.focus / 3), col = state.focus % 3;
+    state.focus = Math.min(2, Math.max(0, row + dy)) * 3 + Math.min(2, Math.max(0, col + dx));
+  }
+}
+
+function changeChannel(channel) {
+  state.previous = state.channel;
+  state.channel = channel;
+  state.app = null;
+  state.input = 'tv';
+  state.panel = null;
+}
+
+function apply(step) {
+  const n = Math.max(1, Math.min(20, parseInt(step.count, 10) || 1));
+  const a = step.action;
+  if (!state.power && a !== 'power_on' && a !== 'power_toggle') return say('The TV is off');
+  switch (a) {
+    case 'power_on': state.power = true; return say('Power on');
+    case 'power_off': state.power = false; return say('Power off');
+    case 'power_toggle': state.power = !state.power; return say(state.power ? 'Power on' : 'Power off');
+    case 'volume_up': state.volume = Math.min(100, state.volume + 2 * n); state.muted = false; showVolume(); return say(`Volume up ×${n}`);
+    case 'volume_down': state.volume = Math.max(0, state.volume - 2 * n); showVolume(); return say(`Volume down ×${n}`);
+    case 'volume_set': state.volume = Math.max(0, Math.min(100, parseInt(step.level, 10) || 0)); state.muted = false; showVolume(); return say(`Volume ${state.volume}`);
+    case 'mute': state.muted = true; showVolume(); return say('Muted');
+    case 'unmute': state.muted = false; showVolume(); return say('Sound on');
+    case 'mute_toggle': state.muted = !state.muted; showVolume(); return say(state.muted ? 'Muted' : 'Sound on');
+    case 'channel_up': changeChannel(String(Math.max(1, (parseInt(state.channel, 10) || 1) + n))); return say(`Channel up ×${n}`);
+    case 'channel_down': changeChannel(String(Math.max(1, (parseInt(state.channel, 10) || 1) - n))); return say(`Channel down ×${n}`);
+    case 'channel_set': changeChannel(String(step.channel || state.channel)); return say(`Channel ${state.channel}`);
+    case 'channel_previous': changeChannel(state.previous); return say('Previous channel');
+    case 'open_app': {
+      if (!APPS[step.app]) return say(`Unknown app ${step.app}`);
+      state.app = step.app; state.input = 'tv'; state.panel = null; state.playback = 'playing';
+      return say(`Opening ${APPS[step.app][0]}`);
+    }
+    case 'switch_input': {
+      const list = ['tv', 'hdmi1', 'hdmi2', 'hdmi3', 'hdmi4', 'av', 'usb'];
+      const wanted = String(step.input || 'next').toLowerCase().replace(/[^a-z0-9]/g, '');
+      state.input = wanted === 'next' ? list[(list.indexOf(state.input) + 1) % list.length] : wanted;
+      state.app = null; state.panel = null;
+      return say(`Input ${inputName(state.input)}`);
+    }
+    case 'home': case 'menu': case 'settings': case 'guide': case 'search':
+      openPanel(a); return say(a === 'search' && step.query ? `Search “${step.query}”` : MENUS[a][0]);
+    case 'info': return say(`${sourceName()} · ${PICTURES[state.picture]} · ${ASPECTS[state.aspect]}`);
+    case 'nav_up': move(0, -1, n); return say(`Up ×${n}`);
+    case 'nav_down': move(0, 1, n); return say(`Down ×${n}`);
+    case 'nav_left': move(-1, 0, n); return say(`Left ×${n}`);
+    case 'nav_right': move(1, 0, n); return say(`Right ×${n}`);
+    case 'select': return say(state.panel ? `Selected ${MENUS[state.panel][1][state.focus]}` : 'OK');
+    case 'back': case 'exit': state.panel = null; return say(a === 'back' ? 'Back' : 'Exit');
+    case 'play': state.playback = 'playing'; return say('Play');
+    case 'pause': state.playback = 'paused'; return say('Pause');
+    case 'play_pause': state.playback = state.playback === 'playing' ? 'paused' : 'playing'; return say(state.playback === 'playing' ? 'Play' : 'Pause');
+    case 'stop': state.playback = 'stopped'; return say('Stop');
+    case 'rewind': return say(`Rewind ×${n}`);
+    case 'fast_forward': return say(`Fast forward ×${n}`);
+    case 'skip_back': return say(`Skip back ×${n}`);
+    case 'skip_forward': return say(`Skip forward ×${n}`);
+    case 'record': state.recording = !state.recording; return say(state.recording ? 'Recording' : 'Recording stopped');
+    case 'captions_on': state.captions = true; return say('Subtitles on');
+    case 'captions_off': state.captions = false; return say('Subtitles off');
+    case 'captions_toggle': state.captions = !state.captions; return say(state.captions ? 'Subtitles on' : 'Subtitles off');
+    case 'audio_track': state.audio = state.audio % 3 + 1; return say(`Audio track ${state.audio}`);
+    case 'aspect_ratio': state.aspect = (state.aspect + 1) % ASPECTS.length; return say(`Aspect ${ASPECTS[state.aspect]}`);
+    case 'picture_mode': state.picture = (state.picture + 1) % PICTURES.length; return say(`Picture ${PICTURES[state.picture]}`);
+    case 'sleep_timer': {
+      const minutes = parseInt(step.minutes, 10) || 0;
+      state.sleep = minutes > 0 ? minutes : null;
+      return say(minutes > 0 ? `Sleep in ${minutes} min` : 'Sleep timer off');
+    }
+    default: return say(`Unknown action ${a}`);
+  }
+}
+
+function inputName(input) {
+  return input === 'tv' ? 'TV' : input.toUpperCase().replace(/(\d)/, ' $1');
+}
+
+function sourceName() {
+  if (state.app) return APPS[state.app][0];
+  if (state.input !== 'tv') return inputName(state.input);
+  return `Channel ${state.channel}`;
+}
+
+function render() {
+  $('tv').classList.toggle('on', state.power);
+  const scene = $('scene');
+  let big, small, colour;
+  if (state.app) {
+    [big, colour] = APPS[state.app];
+    small = state.playback === 'playing' ? '▶ Now playing' : state.playback === 'paused' ? '❚❚ Paused' : '■ Stopped';
+  } else if (state.input !== 'tv') {
+    big = inputName(state.input); small = 'No signal'; colour = '#1e3a8a';
+  } else {
+    big = state.channel; small = ['News', 'Drama', 'Sport', 'Film', 'Kids', 'Music', 'Docs', 'Comedy', 'Quiz'][(parseInt(state.channel, 10) || 1) % 9];
+    colour = `hsl(${((parseFloat(state.channel) || 1) * 47) % 360} 45% 30%)`;
+  }
+  $('big').textContent = big;
+  $('small').textContent = small;
+  scene.style.background = `radial-gradient(circle at 30% 20%, ${colour}, #0c0a09 75%)`;
+  $('source').textContent = sourceName();
+  const badges = [];
+  if (state.muted) badges.push('🔇');
+  if (state.captions) badges.push('CC');
+  if (state.recording) badges.push('● REC');
+  if (state.sleep) badges.push(`Sleep ${state.sleep}m`);
+  $('status').innerHTML = badges.map((b) => `<span>${b}</span>`).join('');
+  $('caption').classList.toggle('show', state.captions && !state.panel);
+  $('volume-fill').style.width = `${state.muted ? 0 : state.volume}%`;
+  $('volume-level').textContent = state.muted ? 'muted' : state.volume;
+  $('volume-icon').textContent = state.muted ? '🔇' : '🔊';
+  $('panel').classList.toggle('show', !!state.panel);
+  if (state.panel) {
+    const [title, items] = MENUS[state.panel];
+    $('panel-title').textContent = title;
+    $('tiles').innerHTML = items.map((item, i) => `<div class="${i === state.focus ? 'focus' : ''}">${item}</div>`).join('');
+  }
+}
+
+let model;
+async function load() {
+  const response = fetch('tv-remote.wasm');
+  const { instance } = WebAssembly.instantiateStreaming
+    ? await WebAssembly.instantiateStreaming(response).catch(async () => WebAssembly.instantiate(await (await fetch('tv-remote.wasm')).arrayBuffer()))
+    : await WebAssembly.instantiate(await (await response).arrayBuffer());
+  model = instance.exports;
+  model._initialize();
+}
+
+function ask(text) {
+  const bytes = new TextEncoder().encode(text).slice(0, 500);
+  new Uint8Array(model.memory.buffer, model.c38_input(), bytes.length + 1).set([...bytes, 0]);
+  const start = performance.now();
+  const at = model.c38_run();
+  const ms = performance.now() - start;
+  const memory = new Uint8Array(model.memory.buffer);
+  let end = at;
+  while (memory[end]) end++;
+  return { answer: new TextDecoder().decode(memory.slice(at, end)), ms };
+}
+
+function run(text) {
+  text = text.trim();
+  if (!text || !model) return;
+  const { answer, ms } = ask(text);
+  let steps;
+  try { steps = JSON.parse(answer); } catch (e) { steps = null; }
+  const said = $('said');
+  said.innerHTML = '';
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = `“${text}” · answered in ${ms.toFixed(1)} ms`;
+  const code = document.createElement('code');
+  code.textContent = answer || '(no answer)';
+  said.append(meta, code);
+  if (!Array.isArray(steps)) return say('The model wrote something that is not a command list');
+  if (!steps.length) return say('Not a TV command, says the model');
+  for (const step of steps) if (step && typeof step === 'object') apply(step);
+  render();
+}
+
+for (const text of EXAMPLES) {
+  const li = document.createElement('li');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = text;
+  button.addEventListener('click', () => { $('text').value = text; run(text); });
+  li.append(button);
+  $('chips').append(li);
+}
+
+$('form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  run($('text').value);
+  $('text').select();
+});
+
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Recognition) {
+  const mic = $('mic');
+  const recognition = new Recognition();
+  recognition.lang = 'en-GB';
+  recognition.onresult = (event) => {
+    const text = event.results[0][0].transcript;
+    $('text').value = text;
+    run(text);
+  };
+  recognition.onend = () => mic.classList.remove('listening');
+  mic.hidden = false;
+  mic.addEventListener('click', () => { mic.classList.add('listening'); recognition.start(); });
+}
+
+render();
+load().then(() => {
+  $('text').disabled = false;
+  $('send').disabled = false;
+  $('text').placeholder = 'Say something to the TV…';
+  $('text').focus();
+}).catch(() => {
+  $('text').placeholder = 'The model could not load in this browser';
+});
+</script>
+</body>
+</html>
