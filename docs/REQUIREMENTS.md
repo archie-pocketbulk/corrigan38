@@ -62,6 +62,46 @@ check: true               # teacher re-checks each label
 
 ## Requirements
 
+### Guided CLI
+
+The stage commands stay for power users. A new user needs only two commands.
+
+`corrigan38 train` (no project) is an interview, then the whole pipeline:
+
+```
+$ corrigan38 train
+What would you like to build?
+> a coffee ordering model: people say what coffee they want, it returns a standard format
+Should it answer with JSON, plain text, or a decision (yes/no or one of a few labels)?
+> json
+Paste an example of the JSON you want (empty line to finish), or press enter and the teacher will propose one:
+> {"drinks":[{"size":"medium","drink":"latte","milk":"oat","shots":1}]}
+A few questions so the data is right (press enter to let the teacher decide):
+  1. Which drinks should it know? ...
+  2. What should it return for something that is not an order? ...
+Any example inputs you care about? (empty line to finish)
+> two large flat whites one with oat
+Here is the task: ... (the drafted task.yaml)
+Spend limit in dollars [2]:
+Train on this computer or RunPod? [local]:
+OK, let's get going. This could take a moment.
+```
+
+- MUST ask: what to build; the answer format (JSON, plain text or decision); a JSON example if JSON, or the labels if decision; then up to 4 follow-up questions that the teacher writes to fill gaps (allowed values, defaults, what unsupported input returns); then optional example inputs. Every question can be skipped.
+- MUST have the teacher draft `task.yaml` from the answers, show it, and ask the user to confirm it, change it in words, or quit. It is saved to `models/<name>/`.
+- MUST check that the keys it needs are set before asking anything, and say which line of `.env` to fill.
+- MUST then run every stage without further questions: design, areas, generate, check, prepare, train, eval, and one improve round when accuracy is below 95%. It splits the spend limit across the stages and never exceeds it.
+- MUST add an `areas` stage (gap analysis before training, ported from the prototype's `holes.ts`). The teacher lists 15-20 test areas for the task. About 10 probe pairs are written per area and kept out of training. `eval` reports accuracy per area, and `improve` targets the weakest areas.
+- MUST show one live progress panel that redraws in place: the stage (for example "3/8 generate"), pairs accepted out of the target and the number rejected, teacher calls, cost so far against the limit, elapsed time, the training step, loss and best validation loss, and at the end the accuracy per area. When stdout is not a terminal, it prints plain lines.
+- MUST end with a summary and the next commands (`run`, `fix`, `export`).
+- MUST let `corrigan38 train <project>` continue an interrupted build from where it stopped, with the same panel. Finished stages are skipped.
+
+`corrigan38 fix <project>` collects fail cases after the model is built:
+
+- MUST loop: the user types an input and sees the model's answer, then says whether it is right. If not, they type the right answer or describe the problem in words. Each case is appended to `data/fails.jsonl`.
+- MUST, on exit, offer to improve now. The teacher writes the expected answer where only a problem was described, writes many rephrasings of each fail case, and adds targeted pairs. The model retrains from the best weights, is evaluated, and the best round is kept, all with the same panel.
+- MUST keep fail cases as a permanent regression set that `eval` always reports, and never train on them directly.
+
 ### Teacher
 
 - MUST talk to any OpenAI-compatible `/chat/completions` endpoint: base URL, model, key from an env var. Default teacher is Qwen4-35B-A3B (Apache-2.0, open weights since 2026-12-04, 3B active parameters, so one GPU can self-host it).
