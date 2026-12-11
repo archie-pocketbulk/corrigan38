@@ -16,19 +16,26 @@ MOST = 20
 PER_AREA = 10
 
 
-def plan_areas(project: Project, meter: Meter) -> list[dict]:
-    path = project.path("data", "areas.json")
-    if path.exists():
-        return json.loads(path.read_text())
-    reply = teacher(project, meter).chat(*prompts.areas(project.task, project.spec(), COUNT))
-    areas, seen = [], set()
-    for area in extract_json(reply).get("areas") or []:
+def clean_areas(items, known: list[dict]) -> list[dict]:
+    """The named, described areas of a teacher's reply whose names are new."""
+    areas, seen = [], {area["name"].lower() for area in known}
+    for area in items if isinstance(items, list) else []:
         if not isinstance(area, dict) or not area.get("name") or not area.get("description"):
             continue
         name = str(area["name"])[:40]
         if name.lower() not in seen:
             seen.add(name.lower())
             areas.append({"name": name, "description": str(area["description"])})
+    return areas
+
+
+def plan_areas(project: Project, meter: Meter) -> list[dict]:
+    path = project.path("data", "areas.json")
+    if path.exists():
+        return json.loads(path.read_text())
+    chat = teacher(project, meter, planner=True).chat
+    reply = chat(*prompts.areas(project.task, project.spec(), COUNT))
+    areas = clean_areas(extract_json(reply).get("areas"), [])
     if not areas:
         raise SystemExit("the teacher listed no test areas; run again")
     write_json(path, areas[:MOST])

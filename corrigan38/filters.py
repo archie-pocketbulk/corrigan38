@@ -119,13 +119,33 @@ def output_problem(output, task: dict, banned: list, allowed: set | None) -> str
         return "control characters"
     if any(pattern.search(output) for pattern in banned):
         return "banned pattern"
-    if allowed is None:
+    if allowed is None and not task.get("values"):
         return None
     try:
-        paths = json_paths(json.loads(output))
+        parsed = json.loads(output)
     except json.JSONDecodeError:
         return "invalid JSON"
-    return "unknown JSON key" if paths - allowed else None
+    if allowed is not None and json_paths(parsed) - allowed:
+        return "unknown JSON key"
+    return "value not allowed" if off_list(parsed, task.get("values") or {}) else None
+
+
+def off_list(value, values: dict[str, list[str]]) -> dict[str, set[str]]:
+    """The values of keys listed in task.yaml `values` that are not among their allowed ones."""
+    if isinstance(value, list):
+        value = dict(enumerate(value))
+    if not isinstance(value, dict):
+        return {}
+    found: dict[str, set[str]] = {}
+    for key, item in value.items():
+        if isinstance(item, dict | list):
+            for name, extra in off_list(item, values).items():
+                found.setdefault(name, set()).update(extra)
+        elif key in values:
+            text = item if isinstance(item, str) else json.dumps(item)
+            if text not in values[key]:
+                found.setdefault(key, set()).add(text)
+    return found
 
 
 def entity_problem(pair: dict, names: list[str]) -> str | None:

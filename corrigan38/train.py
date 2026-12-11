@@ -270,7 +270,7 @@ def run_steps(args, weights, config, rows, val, log) -> dict:
             row["best"] = True
             save_best(weights, config, args.out)
         emit(row, log)
-        if last:
+        if last or (args.patience and step - best_step >= args.patience):
             break
     return {
         "done": True,
@@ -289,6 +289,7 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--batch", type=int, default=32)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--eval-every", type=int, default=100)
+    parser.add_argument("--patience", type=int, default=1500, help="steps with no better val")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--max-min", type=float, default=0, help="time cap in minutes")
     parser.add_argument("--init", help="ckpt.pt of an earlier run with the same shape")

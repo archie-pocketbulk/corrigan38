@@ -13,14 +13,14 @@ from .prepare import prepare
 from .project import Project, best_run, latest_run, write_json
 
 STAGES = ["design", "areas", "generate", "check", "prepare", "train", "eval", "improve"]
-SHARES = {"design": 0.05, "areas": 0.1, "generate": 0.45, "check": 0.2, "improve": 0.2}
+SHARES = {"design": 0.08, "areas": 0.1, "generate": 0.45, "check": 0.2, "improve": 0.17}
 POD_SHARES = {**SHARES, "generate": 0.35, "check": 0.15, "train": 0.15}
 RESERVE = 0.02
 GOOD_ENOUGH = 0.95
 DEFAULTS = {
     "limit": 2.0,
     "pod": False,
-    "pairs": 5000,
+    "pairs": 20000,
     "steps": 0,
     "max_min": 0,
     "workers": 16,

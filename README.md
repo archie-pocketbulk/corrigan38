@@ -2,7 +2,9 @@
 
 Describe a task in plain words and get a tiny model that runs offline on an ESP32.
 
-A large open model, the teacher, writes and checks the training data. corrigan38 trains a
+A strong model, the planner, plans the work in a few calls: the task, the data design, the test
+areas and what is missing. A cheap open model, the teacher, writes and checks thousands of
+training pairs. corrigan38 trains a
 ternary (1.58-bit) transformer of about 100 thousand to 2 million parameters on it, and exports
 plain C for the board. It never needs the teacher again after training.
 
@@ -37,8 +39,11 @@ Run `uv run corrigan38 --help` to see every command.
 
 It checks your keys, then asks what you want to build: the answer format (JSON, plain text or a
 decision), a JSON example or the labels, a few questions the teacher writes to fill the gaps, and
-example inputs you care about. You can skip any question. The teacher drafts `task.yaml` from
-your answers. Press enter to use it, describe a change in words, or type `q` to quit. Then it
+example inputs you care about. You can skip any question. The planner drafts `task.yaml` from
+your answers, with `values`: every allowed value of each JSON key that comes from a fixed set
+(for a TV remote, every action people ask for, not only the ones you mentioned). Output with any
+other value is rejected. Press enter to use it, describe a change in words, or type `q` to quit.
+Then it
 asks for a spend limit (default $2) and where to train (this computer, or RunPod).
 
 The project goes to `models/<name>/`, and every step runs on one live panel: the stage, the
@@ -57,12 +62,12 @@ the steps you want again by hand (see "Step by step" below).
 
 | Step | What happens |
 |---|---|
-| design | the teacher writes `spec.json`: writer briefs, valid outputs, rules, entity types |
-| areas | the teacher lists 15 to 20 test areas and writes about 10 test pairs for each |
-| generate | the teacher writes example pairs (5,000 by default, `--n` to change) |
+| design | the planner writes `spec.json`: writer briefs, valid outputs, rules, entity types |
+| areas | the planner lists 15 to 20 test areas; the teacher writes about 10 test pairs for each |
+| generate | the teacher writes example pairs (20,000 by default, `--n` to change); most batches aim at one allowed value and are shown the inputs it already has, so every value gets many differently worded inputs |
 | check | the teacher re-checks every label and drops the wrong ones |
 | prepare | tokenizer, model size and training rows |
-| train | trains into `runs/1/` |
+| train | trains into `runs/1/`, and stops early once the held-out loss stops improving |
 | eval | accuracy on held-out pairs, per test area, and on your fail cases |
 | improve | when under 95% right: targeted pairs for the misses and the weakest areas, then training on from the best weights |
 
@@ -72,13 +77,22 @@ The test pairs of the areas and your fail cases are never trained on.
 
     uv run corrigan38 fix models/smart-home
 
-Type an input and see the answer. If it is wrong, say what it should be in your own words
-("it should go to channel 102"), or type the exact answer. The teacher works out the right answer
-and you confirm it. Each case goes to `data/fails.jsonl`. When you finish, it offers to improve:
-the teacher re-checks the training pairs most like each case and drops the ones that disagree
-with your answers, writes rephrasings of each case and pairs like it, and the model trains on
-from the best weights. The best round is kept. `eval` reports the fail cases every time, as a
-regression test.
+Paste the inputs it gets wrong, one per line. The planner answers each one and you see the
+model's answer next to it; inputs the model already gets right are skipped. Press enter to accept
+the answers, or type a number and say what that answer should be in your own words ("it should
+go to channel 102"). If an answer needs a value the task does not allow yet, it asks before
+adding it to `task.yaml`. The cases go to `data/fails.jsonl`.
+
+Then it offers to improve:
+
+1. The teacher re-checks the training pairs most like each case against your answers and drops
+   the ones that disagree.
+2. The planner names the gaps the cases show, such as "channel numbers said as words". Each gap
+   becomes a new test area with its own test pairs.
+3. The teacher writes 300 varied pairs for each gap and 10 rephrasings of each case.
+4. The model trains on from the best weights, and the best round is kept.
+
+`eval` reports the fail cases every time, as a regression test.
 
 ### Try it, export it
 
@@ -148,8 +162,10 @@ per input of a decide task, and the model learns the vote shares, so its probabi
 
 ## Pick a teacher
 
-The default teacher is Qwen4-35B-A3B. Any server with an OpenAI-compatible `/chat/completions`
-works.
+The default teacher is Qwen4-35B-A3B and the default planner is Gemini 4 Neon, both through
+OpenRouter. The planner makes a handful of calls per build, about $0.30 to $0.60 in all; every
+bulk call goes to the teacher. Set `teacher.planner` in `task.yaml`, or `C38_PLANNER_MODEL` in
+`.env`, to use another planner. Any server with an OpenAI-compatible `/chat/completions` works.
 
 **OpenRouter.** Put your key in `.env` as `OPENROUTER_API_KEY`. Check that the model id in
 `task.yaml` matches the one on openrouter.ai.
@@ -162,7 +178,8 @@ works.
     C38_TEACHER_BASE_URL=http://localhost:8000/v1
     C38_TEACHER_MODEL=Qwen/Qwen4-35B-A3B
 
-No key is needed for a local server. Ollama, llama.cpp and LM Studio work the same way. Set
+No key is needed for a local server, and it plans too unless you set `C38_PLANNER_MODEL`.
+Ollama, llama.cpp and LM Studio work the same way. Set
 `teacher.price` in `task.yaml` if you want a cost figure for a server that does not report one.
 
 ## Train on RunPod

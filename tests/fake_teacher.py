@@ -169,6 +169,12 @@ def reply_to(prompt: str, rng: random.Random) -> str:
         return interview(prompt)
     if "TEST AREAS" in prompt:
         return json.dumps({"areas": AREAS})
+    if "GAPS." in prompt:
+        gap = {
+            "name": "garage switching",
+            "description": "Garage devices on and off, worded many ways.",
+        }
+        return json.dumps({"gaps": [gap]})
     if "CORRECTION" in prompt:
         text = json.loads(re.search(r'^input: (".*")$', prompt, re.M).group(1))
         return json.dumps({"output": right_output(text)})

@@ -182,7 +182,9 @@ def diagnose(project: Project, meter: Meter, report: dict, note: str) -> dict:
     if weak:
         note = f"{note}\nThe weakest test areas are:\n" + "\n".join(weak)
     misses = report["misses"] + report["probe_misses"]
-    reply = teacher(project, meter).chat(*prompts.fix(project.task, project.spec(), misses, note))
+    reply = teacher(project, meter, planner=True).chat(
+        *prompts.fix(project.task, project.spec(), misses, note)
+    )
     try:
         fix = extract_json(reply)
         fix = {**fix, "focus": f"{fix['focus']}\n" + "\n".join(weak)}

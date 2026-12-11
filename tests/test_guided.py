@@ -4,7 +4,7 @@ import json
 import pytest
 from test_pipeline import make_project
 
-from corrigan38 import cli, fix, panel, pipeline, prepare, project, train
+from corrigan38 import cli, gaps, panel, pipeline, prepare, project, train
 
 INTERVIEW = [
     "a smart home model: turn devices on and off in rooms",
@@ -83,10 +83,9 @@ def test_fix_collects_fail_cases_and_learns_from_them(tmp_path, fake_teacher, mo
         monkeypatch,
         [
             "turn on the garage fan",
-            "n",
-            '{"actions":[{"target":"fan","room":"garage","action":"on"}]}',
             "switch off the garage light",
-            "n",
+            "",
+            "2",
             "it should switch off the garage light",
             "",
             "",
@@ -100,6 +99,10 @@ def test_fix_collects_fail_cases_and_learns_from_them(tmp_path, fake_teacher, mo
     pairs = project.read_jsonl(task.path("data", "pairs.jsonl"))
     assert sum(pair["tag"] == "fix" for pair in pairs) >= 10
     assert any("The user confirmed these answers" in prompt for prompt in fake_teacher)
+    areas = json.loads(task.path("data", "areas.json").read_text())
+    assert "garage switching" in [area["name"] for area in areas]
+    probes = project.read_jsonl(task.path("data", "probes.jsonl"))
+    assert any(probe["area"] == "garage switching" for probe in probes)
     after = json.loads((project.best_run(task) / "eval.json").read_text())
     old = json.loads((before / "eval.json").read_text())
     assert after["run"] != old["run"]
@@ -112,7 +115,7 @@ def test_fix_collects_fail_cases_and_learns_from_them(tmp_path, fake_teacher, mo
 
 def test_similar_pairs_share_the_most_words():
     pairs = [{"input": "change channel to 5"}, {"input": "open netflix"}, {"input": "channel 7"}]
-    found = fix.similar([{"input": "change the channel to 102"}], pairs, 2)
+    found = gaps.similar([{"input": "change the channel to 102"}], pairs, 2)
     assert found == [pairs[0], pairs[2]]
 
 

@@ -67,7 +67,7 @@ def design(project: Project, meter: Meter) -> None:
         print(f"{path} exists; delete it to design again")
         return
     system, user = prompts.design(project.task)
-    chat = teacher(project, meter).chat
+    chat = teacher(project, meter, planner=True).chat
     problem = None
     for attempt in range(3):
         note = "\n\nAnswer with the JSON object only." if attempt else ""

@@ -17,7 +17,7 @@ FLAGS = {
     "--kind": {"choices": ["generate", "decide"], "default": "generate"},
     "--n": {
         "type": int,
-        "help": "pairs in total (generate and train, default 5000) or to add (improve, 500)",
+        "help": "pairs in total (generate and train, default 20000) or to add (improve, 500)",
     },
     "--workers": {"type": int, "default": 16, "help": "teacher requests at once"},
     "--max-cost": {"type": float, "default": 1.0, "help": "stop after this many dollars"},
@@ -88,7 +88,7 @@ def paid(task: project.Project, args: argparse.Namespace, meter: Meter) -> None:
     elif args.command == "areas":
         areas(task, meter, args.workers)
     elif args.command == "generate":
-        generate(task, args.n or 5000, args.workers, meter)
+        generate(task, args.n or 20000, args.workers, meter)
     elif args.command == "check":
         check(task, args.workers, meter, args.votes)
     else:

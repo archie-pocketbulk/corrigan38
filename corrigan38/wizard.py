@@ -14,7 +14,16 @@ from .filters import extract_json
 from .llm import Meter, teacher
 from .project import DEFAULT_TEACHER, Project, check_task, load, load_env
 
-KEYS = ["name", "kind", "description", "questions", "input_max", "output_max", "examples"]
+KEYS = [
+    "name",
+    "kind",
+    "description",
+    "questions",
+    "values",
+    "input_max",
+    "output_max",
+    "examples",
+]
 
 
 class Dumper(yaml.SafeDumper):
@@ -74,6 +83,7 @@ def review(answers: dict) -> None:
 
 
 def follow_ups(chat, answers: dict) -> None:
+    print("(the planner is thinking of questions, up to a minute)")
     try:
         questions = extract_json(chat(*prompts.follow_ups(answers), 0.5))["questions"]
     except (ValueError, KeyError, TypeError):
@@ -118,7 +128,7 @@ def interview(chat) -> tuple[dict, list[str]]:
 
 
 def tidy(raw: dict, examples: list[str]) -> dict:
-    task = {key: raw[key] for key in KEYS if raw.get(key) not in (None, "", [])}
+    task = {key: raw[key] for key in KEYS if raw.get(key) not in (None, "", [], {})}
     task["description"] = str(task.get("description", "")).strip()
     task["name"] = re.sub(r"[^a-z0-9]+", "-", str(task.get("name", "model")).lower()).strip("-")
     task["input_max"] = min(int(task.get("input_max", 160)), 300)
@@ -134,6 +144,7 @@ def draft(chat, answers: dict, examples: list[str]) -> dict:
     """The teacher's task, after the user has accepted it or changed it in words."""
     shown, change, problems = "", "", 0
     while True:
+        print("(the planner is drafting the task, up to a minute)")
         reply = chat(*prompts.draft_task(answers, shown, change), 0.3)
         try:
             task = tidy(extract_json(reply), examples)
@@ -181,8 +192,8 @@ def limit_and_place() -> dict:
 
 def start(changes: dict) -> None:
     load_env(Path("models"))
-    meter = Meter("interview", 0.1)
-    chat = teacher(Project(Path("models"), {"teacher": DEFAULT_TEACHER}), meter).chat
+    meter = Meter("interview", 0.5)
+    chat = teacher(Project(Path("models"), {"teacher": DEFAULT_TEACHER}), meter, True).chat
     answers, examples = interview(chat)
     directory = save(draft(chat, answers, examples))
     chosen = limit_and_place()

@@ -20,6 +20,9 @@ def output_format(task: dict) -> str:
 def task_block(task: dict, spec: dict | None = None) -> str:
     text = f"TASK: {task['name']}\n{task['description'].strip()}\n"
     text += f"INPUT: at most {task['input_max']} characters.\n{output_format(task)}\n"
+    if task.get("values"):
+        text += "Allowed values (use no others):\n"
+        text += "".join(f"- {key}: {' | '.join(v)}\n" for key, v in task["values"].items())
     if spec and spec.get("outputs"):
         text += "Valid outputs (use exactly this structure and these keys):\n"
         text += "".join(f"- {output}\n" for output in spec["outputs"])
@@ -203,23 +206,44 @@ def fails(task: dict, spec: dict, cases: list[dict], per: int) -> tuple[str, str
 FAIL CASES. The trained model got these inputs wrong; the user confirmed each right output:
 {listed}
 
-For each numbered case return:
-- "rephrasings": {per} NEW pairs whose inputs mean exactly the same as the case, so the same \
-output is right; vary the wording, word order, length and tone, and add the odd typo
-- "pairs": {per // 2} NEW pairs on the same theme with other values or details, each with its \
-own right output
+For each numbered case return "rephrasings": {per} NEW pairs whose inputs mean exactly the \
+same as the case, so the same output is right; vary the wording, word order, length and tone, \
+and add the odd typo.
 {pair_format(task, spec)}
-Return [{{"i": 1, "rephrasings": [...], "pairs": [...]}}, ...], one per case."""
+Return [{{"i": 1, "rephrasings": [...]}}, ...], one per case."""
     return f"You write training data for a tiny language model. {JSON_ARRAY}", user
 
 
-def correction(task: dict, spec: dict, text: str, got, said: str) -> tuple[str, str]:
+def gaps(task: dict, spec: dict, cases: list[dict], known: list[dict]) -> tuple[str, str]:
+    listed = "\n".join(
+        f"{i}. input: {json.dumps(case['input'], ensure_ascii=False)}\n"
+        f"   model said: {json.dumps(case['got'], ensure_ascii=False)}\n"
+        f"   right output: {json.dumps(case['output'], ensure_ascii=False)}"
+        for i, case in enumerate(cases, 1)
+    )
+    areas = "; ".join(area["name"] for area in known) or "none yet"
     user = f"""{task_block(task, spec)}
-CORRECTION. A tiny model gave the wrong output for this input.
+GAPS. A tiny model trained on generated data got these inputs wrong:
+{listed}
+
+Its test areas so far: {areas}.
+Find the gaps in its training data that explain these failures: kinds of input it has seen too \
+rarely, worded too narrowly, or labelled inconsistently. Name each gap by the kind of input, not \
+by one case, so that hundreds of varied new inputs fit it. One gap per cause, 1 to 6 gaps.
+
+Return {{"gaps": [{{"name": "at most 4 words", "description": "2 or 3 sentences: what inputs \
+to write, how widely their wording must vary, what the output must look like, and two sample \
+inputs"}}]}}"""
+    return f"You find what training data a tiny language model lacks. {JSON_OBJECT}", user
+
+
+def correction(task: dict, spec: dict, text: str, got, said: str) -> tuple[str, str]:
+    note = f"the user says: {said}\n" if said else ""
+    user = f"""{task_block(task, spec)}
+CORRECTION. A tiny model gave this output for this input; it may be wrong.
 input: {json.dumps(text, ensure_ascii=False)}
 model said: {json.dumps(got, ensure_ascii=False)}
-the user says: {said}
-
+{note}
 Return {{"output": ...}} with the exactly right output for the input, following the user and \
 the task."""
     return f"You write training data for a tiny language model. {JSON_OBJECT}", user
@@ -253,5 +277,9 @@ key and allowed value, the defaults, and what unsupported or unclear input retur
 "instructions": "...", "options": [...] for choice}}]
 - "input_max": the longest input in characters, at most 300
 - "output_max": generate only, the longest output in characters
+- "values": JSON output only: for each key whose value comes from a fixed set, the COMPLETE \
+list of allowed values. Cover everything real users of this kind of product ask for, not only \
+what the interview mentions. Leave out keys with open values such as numbers or names; {{}} for \
+plain text or decisions
 - "examples": the example inputs from the interview"""
     return f"You help people specify tiny language models. {JSON_OBJECT}", user

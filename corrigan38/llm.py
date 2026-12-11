@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from . import net
 from .project import Project
 
+THINKING_TOKENS = 16000
+
 
 @dataclass
 class Meter:
@@ -53,6 +55,7 @@ class Teacher:
     key: str | None
     price: list[float]
     meter: Meter
+    think: bool = False
 
     def chat(
         self, system: str, user: str, temperature: float = 0.8, max_tokens: int = 4000
@@ -65,11 +68,12 @@ class Teacher:
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
-            # Qwen4 reasons by default: slower, and it can use up max_tokens before the JSON
-            "reasoning": {"enabled": False},
-            "chat_template_kwargs": {"enable_thinking": False},
+            "max_tokens": max_tokens + THINKING_TOKENS if self.think else max_tokens,
         }
+        if not self.think:
+            # Qwen4 reasons by default: slower, and it can use up max_tokens before the JSON
+            body["reasoning"] = {"enabled": False}
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         reply = net.request("POST", self.url, self.key, f"teacher {self.url}", json=body).json()
         usage = reply.get("usage") or {}
         tokens_in = usage.get("prompt_tokens", 0)
@@ -82,17 +86,25 @@ class Teacher:
         return re.sub(r"<think>.*?</think>", "", text, flags=re.S)
 
 
-def teacher(project: Project, meter: Meter) -> Teacher:
+def teacher(project: Project, meter: Meter, planner: bool = False) -> Teacher:
+    """The bulk teacher, or with `planner` the stronger model that plans, when one is set."""
     config = project.task["teacher"]
     base_url = os.environ.get("C38_TEACHER_BASE_URL") or config["base_url"]
     model = os.environ.get("C38_TEACHER_MODEL") or config["model"]
+    price = config.get("price") or [0.0, 0.0]
+    # a self-hosted teacher has no hosted planner unless one is named for it
+    named = os.environ.get("C38_PLANNER_MODEL")
+    if not named and not os.environ.get("C38_TEACHER_BASE_URL"):
+        named = config.get("planner")
+    if planner and named:
+        model, price = named, config.get("planner_price") or [0.0, 0.0]
     key_name = config.get("api_key_env") or ""
     key = os.environ.get(key_name) if key_name else None
     if not key and "openrouter.ai" in base_url:
         name = key_name or "OPENROUTER_API_KEY"
         raise SystemExit(f"{name} is not set: fill the line {name}= in .env (see .env.example)")
     url = base_url.rstrip("/") + "/chat/completions"
-    return Teacher(url, model, key, config.get("price") or [0.0, 0.0], meter)
+    return Teacher(url, model, key, price, meter, bool(planner and named))
 
 
 def parallel(jobs: Iterator, work: Callable, workers: int, meter: Meter, handle: Callable) -> None:

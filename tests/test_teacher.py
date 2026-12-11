@@ -1,9 +1,11 @@
+import random
+
 import httpx
 import pytest
 
-from corrigan38 import llm, net
-from corrigan38.filters import extract_json, make_filter, parse_pairs, shape_of
-from corrigan38.project import Project
+from corrigan38 import generate, llm, net
+from corrigan38.filters import extract_json, make_filter, off_list, parse_pairs, shape_of
+from corrigan38.project import DEFAULT_TEACHER, Project
 
 TASK = {"kind": "generate", "input_max": 50, "output_max": 40}
 
@@ -111,3 +113,44 @@ def test_near_duplicates_share_a_shape():
     texts = [f"please set the long hallway light to level {n} now" for n in range(5)]
     reasons = [gate.admit({"input": text, "output": "ok"}) for text in texts]
     assert reasons == [None, None, None, "near duplicate", "near duplicate"]
+
+
+def test_filter_keeps_outputs_to_the_allowed_values():
+    task = {**TASK, "values": {"intent": ["volume", "power"]}}
+    gate = make_filter(task, {"outputs": ['{"intent":"volume"}']}, [])
+    assert gate.admit({"input": "open the menu", "output": '{"intent":"menu"}'}) == (
+        "value not allowed"
+    )
+    assert gate.admit({"input": "louder", "output": '{"intent":"volume"}'}) is None
+    assert off_list([{"intent": "menu", "n": 3}], task["values"]) == {"intent": {"menu"}}
+
+
+def test_the_planner_plans_unless_a_self_hosted_teacher_has_none(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    for name in ("C38_PLANNER_MODEL", "C38_TEACHER_BASE_URL", "C38_TEACHER_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    project = Project(tmp_path, {"teacher": DEFAULT_TEACHER})
+    meter = llm.Meter("test", 1)
+    assert llm.teacher(project, meter, planner=True).think
+    assert llm.teacher(project, meter, planner=True).model == DEFAULT_TEACHER["planner"]
+    assert llm.teacher(project, meter).model == DEFAULT_TEACHER["model"]
+    monkeypatch.setenv("C38_TEACHER_BASE_URL", "http://localhost:8000/v1")
+    assert llm.teacher(project, meter, planner=True).model == DEFAULT_TEACHER["model"]
+
+
+def test_aimed_batches_avoid_the_inputs_their_value_already_has():
+    task = {"values": {"intent": ["volume", "power"]}}
+    spec = {
+        "categories": [{"name": "c", "description": "d", "weight": 1}],
+        "writers": [{"brief": "b", "weight": 1}],
+        "styles": ["plain"],
+        "edge_cases": [],
+    }
+    seen = [
+        {"input": "louder", "output": '{"intent":"volume"}'},
+        {"input": "turn it off", "output": '{"intent":"power"}'},
+    ]
+    plans = [generate.batch_plan(random.Random(n), task, spec, seen, "") for n in range(40)]
+    aimed = [plan for plan in plans if '"intent":"volume"' in plan["category"]]
+    assert aimed
+    assert all(plan["avoid"] == ["louder"] for plan in aimed)

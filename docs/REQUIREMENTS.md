@@ -98,26 +98,29 @@ OK, let's get going. This could take a moment.
 
 `corrigan38 fix <project>` collects fail cases after the model is built:
 
-- MUST loop: the user types an input and sees the model's answer, then says whether it is right. If not, they type the right answer or say what is wrong in words; the teacher turns their words into the right answer, which they confirm. Each case is appended to `data/fails.jsonl`.
-- MUST, on exit, offer to improve now. The teacher re-checks the training pairs most like each fail case against the confirmed answers (prepare drops those it rejects), writes many rephrasings of each fail case, and adds targeted pairs. The model retrains from the best weights, is evaluated, and the best round is kept, all with the same panel.
+- MUST take inputs the user pastes, one per line. The planner answers each, and the user sees the model's answer beside it. Inputs the model already gets right are skipped. The user accepts the list, or changes an answer by number by typing it or saying in words what is wrong (the planner turns the words into an answer they confirm). An answer that needs a value outside `values` is offered for adding to `task.yaml`. Accepted cases are appended to `data/fails.jsonl`.
+- MUST then offer to improve now. The teacher re-checks the training pairs most like each case against the confirmed answers (prepare drops those it rejects). The planner names the gaps in the data that the cases show; each gap becomes a new test area with probes, and the teacher writes 300 varied pairs per gap and rephrasings of each case. The model retrains from the best weights, is evaluated, and the best round is kept, all with the same panel.
 - MUST keep fail cases as a permanent regression set that `eval` always reports, and never train on them directly.
 
 ### Teacher
 
 - MUST talk to any OpenAI-compatible `/chat/completions` endpoint: base URL, model, key from an env var. Default teacher is Qwen4-35B-A3B (Apache-2.0, open weights since 2026-12-04, 3B active parameters, so one GPU can self-host it).
 - MUST NOT call Jev or any other paid decision API. The teacher writes, labels and checks all data.
+- MUST send the few planning calls (drafting the task, follow-up questions, design, test areas, improve diagnosis, gaps and fail-case answers) to a stronger planner model with reasoning on; default Gemini 4 Neon on OpenRouter, set by `teacher.planner` or `C38_PLANNER_MODEL`. Bulk calls (generate, check, probes, rephrasings, re-checks) stay on the teacher. With a self-hosted teacher and no planner named, the teacher plans.
 - MUST let `check` ask the teacher, in batches, whether each label is right, and drop the pairs it rejects (writers make labelling mistakes that format checks miss).
 - SHOULD, for `decide` tasks, label each input several times (`--votes k`) and store the vote shares as soft labels, so the model learns uncertainty, not only the top answer.
 - MUST run requests concurrently (configurable, default 16), retry 429 and 5xx with backoff, and stop at once on 401, 402 or 403 with a clear message.
 - MUST count tokens and cost per stage, print them, and stop at `--max-cost`.
-- MUST read keys from env vars or a `.env` file only, and ship a `.env.example` listing every variable (`OPENROUTER_API_KEY`, `RUNPOD_API_KEY`, and the self-host base URL and model) with a one-line note each. Keys never go into project files, logs or exports.
+- MUST read keys from env vars or a `.env` file only, and ship a `.env.example` listing every variable (`OPENROUTER_API_KEY`, `RUNPOD_API_KEY`, the self-host base URL and model, and `C38_PLANNER_MODEL`) with a one-line note each. Keys never go into project files, logs or exports.
 
 ### Data
 
 Lessons from the prototype, kept as rules:
 
 - MUST let the teacher design the generator from `task.yaml`: 8-14 writer briefs, 8-14 valid outputs that use every JSON key, categories with weights, input styles, edge cases, output rules, banned regexes. The user may edit `spec.json` before generating.
-- MUST filter every pair: length limits, exact duplicates, near duplicates (same sentence with only values swapped, a few per shape), banned regexes, output parses as JSON when the valid outputs are JSON, JSON keys only from the valid outputs, `decide` answers present for every question and only from its options.
+- MUST filter every pair: length limits, exact duplicates, near duplicates (same sentence with only values swapped, a few per shape), banned regexes, output parses as JSON when the valid outputs are JSON, JSON keys only from the valid outputs, values of keys listed in `task.yaml` `values` only from their lists, `decide` answers present for every question and only from its options.
+- MUST have the drafted task list, in `values`, every allowed value of each JSON key with a fixed set, covering everything real users of that kind of product ask for, not only the interview's examples (the prototype's TV remote got 7 intents and labelled 40% of its data "unknown").
+- MUST spread generation over the allowed values: most batches aim at one value and are shown inputs that already have it, to write differently worded ones. Default 20,000 pairs.
 - MUST show writers a sample of already accepted inputs so parallel calls stop writing the same message (31k of 78k were duplicates without this).
 - MUST give rare situations (questions, negation, corrections, missing parts, unsupported, off topic, typos, one-word inputs) a small fixed share (about 3% each) and ordinary inputs most of the data. Steering by ratio made the prototype call ordinary requests unsupported.
 - MUST generate concrete values (numbers, times, names) in code where possible, not from prompt examples: examples leak ("kayak" ended up in 2% of emails).
@@ -143,7 +146,7 @@ The prototype found entities with hand-written rules (an email name parser, dict
 
 ### Training
 
-- MUST be one standalone file (`train.py`, torch and numpy only) that runs on CPU, any CUDA GPU or a pod. It supports `--init` to continue from earlier weights, `--max-min` as a time cap, keeps the best checkpoint by validation loss, and logs progress as JSON lines.
+- MUST be one standalone file (`train.py`, torch and numpy only) that runs on CPU, any CUDA GPU or a pod. It supports `--init` to continue from earlier weights, `--max-min` as a time cap, keeps the best checkpoint by validation loss, stops early after `--patience` steps (default 1500) with no better validation loss, and logs progress as JSON lines.
 - MUST train `decide` models with one row per (input, question): the prompt is a question token plus the input, the loss is on the answer token only, and it uses soft-label cross-entropy when vote shares exist. Each question and each option is one vocabulary token.
 - MUST run locally by default. `--runpod` creates one pod on a cheap 16-24 GB card, uploads the trainer and data, streams the log, downloads `model.bin`, and always deletes the pod (try/finally plus the time cap).
 - MUST include a self-test: exporter output equals an independent numpy forward pass.

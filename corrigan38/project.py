@@ -39,6 +39,8 @@ DEFAULT_TEACHER = {
     "model": "qwen/qwen4-35b-a3b",
     "api_key_env": "OPENROUTER_API_KEY",
     "price": [0.024, 0.144],
+    "planner": "google/gemini-4-neon",
+    "planner_price": [3.0, 15.0],
 }
 
 
@@ -118,6 +120,10 @@ def check_task(task, where: str) -> dict:
     task.setdefault("check", True)
     task.setdefault("teacher", dict(DEFAULT_TEACHER))
     task["examples"] = [str(text) for text in task.get("examples") or []]
+    values = task.get("values") or {}
+    if not isinstance(values, dict) or not all(isinstance(v, list) and v for v in values.values()):
+        raise SystemExit(f"{where}: values must map each JSON key to a list of allowed values")
+    task["values"] = {str(key): [str(v) for v in allowed] for key, allowed in values.items()}
     if task["kind"] == "decide":
         check_questions(task)
     return task
