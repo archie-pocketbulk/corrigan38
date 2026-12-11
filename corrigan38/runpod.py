@@ -26,12 +26,12 @@ GPUS = [
 CLOUDS = ["COMMUNITY", "SECURE"]
 BOOT = "import base64,os;exec(base64.b64decode(os.environ['C38_BOOT']))"
 POLL_SECONDS = 10
-START_MINUTES = 8
-GPU_TRIES = 3
+START_MINUTES = 5
+POD_TRIES = 3
 
 
-class NoGpu(Exception):
-    """CUDA did not start on the pod, so the trainer fell back to the pod's CPU."""
+class BadPod(Exception):
+    """The pod cannot train: it did not start, or CUDA did not start on it."""
 
 
 def create_pod(key: str, token: str, max_min: float, skip: list[str]) -> dict:
@@ -90,7 +90,7 @@ def wait_until_up(base: str) -> None:
         if answered == 3:
             return
         time.sleep(POLL_SECONDS)
-    raise SystemExit(f"the pod did not start within {START_MINUTES} minutes; try again later")
+    raise BadPod(f"it did not start within {START_MINUTES} minutes")
 
 
 def follow(base: str, token: str, deadline: float, spent) -> dict:
@@ -100,7 +100,7 @@ def follow(base: str, token: str, deadline: float, spent) -> dict:
         for line in status["lines"]:
             print(line, flush=True)
             if '"device": "cpu"' in line:
-                raise NoGpu
+                raise BadPod("CUDA did not start on it, so it would train on the CPU")
         since += len(status["lines"])
         if not status["running"]:
             return status
@@ -131,7 +131,7 @@ def one_pod(
     key: str, run: Path, uploads: dict, args: list[str], max_min: float, max_cost: float, skip
 ) -> tuple[float, str]:
     """Trains on a new pod and always deletes it. Returns its approximate cost in dollars, and
-    its GPU type if CUDA did not start there, else ""."""
+    why the pod could not train, else ""; the GPU type of such a pod is added to `skip`."""
     token = secrets.token_hex(16)
     started = time.time()
     pod = create_pod(key, token, max_min, skip)
@@ -146,8 +146,9 @@ def one_pod(
         base = f"https://{pod['id']}-8000.proxy.runpod.net"
         deadline = started + max_min * 60
         run_on_pod(base, token, run, uploads, args, deadline, lambda: cost() >= max_cost)
-    except NoGpu:
-        failed = pod["gpu_type"]
+    except BadPod as error:
+        failed = f"the {pod['gpu_type']} pod failed: {error}"
+        skip.append(pod["gpu_type"])
     finally:
         delete_pod(key, pod["id"])
         print(f"pod deleted after {(time.time() - started) / 60:.0f} min, about ${cost():.3f}")
@@ -158,7 +159,7 @@ def train_on_pod(
     run: Path, data: Path, args: list[str], init: Path | None, max_min: float, max_cost: float
 ) -> float:
     """Trains on a new pod, always deletes it, and returns its approximate cost in dollars. A pod
-    whose GPU does not start is replaced by one of another GPU type."""
+    that does not start, or whose GPU does not, is replaced by one of another GPU type."""
     key = os.environ.get("RUNPOD_API_KEY")
     if not key:
         raise SystemExit("RUNPOD_API_KEY is not set: fill the line RUNPOD_API_KEY= in .env")
@@ -176,11 +177,10 @@ def train_on_pod(
         uploads["init.pt"] = init
         pod_args += ["--init", "init.pt"]
     spent, skip = 0.0, []
-    for _ in range(GPU_TRIES):
+    for _ in range(POD_TRIES):
         cost, failed = one_pod(key, run, uploads, pod_args, max_min, max_cost - spent, skip)
         spent += cost
         if not failed:
             return spent
-        print(f"CUDA did not start on the {failed} pod, so it would train on the CPU; next GPU")
-        skip.append(failed)
-    raise SystemExit(f"CUDA did not start on {GPU_TRIES} pods in a row; try again later")
+        print(f"{failed}; trying another GPU type")
+    raise SystemExit(f"no working pod in {POD_TRIES} tries ({failed}); try again later")

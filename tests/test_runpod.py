@@ -124,7 +124,17 @@ def test_gives_up_after_pods_without_a_gpu(monkeypatch, tmp_path, fake_pod):
     use(monkeypatch, fake)
     with pytest.raises(SystemExit, match="CUDA did not start"):
         runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
-    assert fake.requests.count(("DELETE", "/v2/pods/pod1")) == runpod.GPU_TRIES
+    assert fake.requests.count(("DELETE", "/v2/pods/pod1")) == runpod.POD_TRIES
+
+
+def test_pods_that_never_start_are_replaced(monkeypatch, tmp_path, fake_pod):
+    fake = FakeRunPod()
+    use(monkeypatch, fake)
+    monkeypatch.setattr(runpod, "START_MINUTES", 0)
+    with pytest.raises(SystemExit, match="did not start within 0 minutes"):
+        runpod.train_on_pod(tmp_path / "run", fake_pod, [], None, 30, 1.0)
+    assert len(set(fake.gpus)) == runpod.POD_TRIES
+    assert fake.requests.count(("DELETE", "/v2/pods/pod1")) == runpod.POD_TRIES
 
 
 def test_pod_server_runs_the_trainer(monkeypatch, tmp_path):
