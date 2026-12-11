@@ -4,7 +4,7 @@ import json
 import pytest
 from test_pipeline import make_project
 
-from corrigan38 import cli, panel, pipeline, prepare, project, train
+from corrigan38 import cli, fix, panel, pipeline, prepare, project, train
 
 INTERVIEW = [
     "a smart home model: turn devices on and off in rooms",
@@ -87,8 +87,8 @@ def test_fix_collects_fail_cases_and_learns_from_them(tmp_path, fake_teacher, mo
             '{"actions":[{"target":"fan","room":"garage","action":"on"}]}',
             "switch off the garage light",
             "n",
-            "",
             "it should switch off the garage light",
+            "",
             "",
             "",
         ],
@@ -99,6 +99,7 @@ def test_fix_collects_fail_cases_and_learns_from_them(tmp_path, fake_teacher, mo
     assert json.loads(cases[1]["output"])["actions"][0]["action"] == "off"
     pairs = project.read_jsonl(task.path("data", "pairs.jsonl"))
     assert sum(pair["tag"] == "fix" for pair in pairs) >= 10
+    assert any("The user confirmed these answers" in prompt for prompt in fake_teacher)
     after = json.loads((project.best_run(task) / "eval.json").read_text())
     old = json.loads((before / "eval.json").read_text())
     assert after["run"] != old["run"]
@@ -107,6 +108,12 @@ def test_fix_collects_fail_cases_and_learns_from_them(tmp_path, fake_teacher, mo
     assert after["areas"]["garage devices"] > old["areas"]["garage devices"]
     project.append_jsonl(task.path("data", "pairs.jsonl"), [{**cases[0], "tag": "data"}])
     assert cases[0]["input"] not in {pair["input"] for pair in prepare.usable_pairs(task)}
+
+
+def test_similar_pairs_share_the_most_words():
+    pairs = [{"input": "change channel to 5"}, {"input": "open netflix"}, {"input": "channel 7"}]
+    found = fix.similar([{"input": "change the channel to 102"}], pairs, 2)
+    assert found == [pairs[0], pairs[2]]
 
 
 def test_train_checks_the_key_before_asking_anything(tmp_path, monkeypatch):

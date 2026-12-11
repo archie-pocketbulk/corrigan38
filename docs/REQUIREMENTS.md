@@ -98,8 +98,8 @@ OK, let's get going. This could take a moment.
 
 `corrigan38 fix <project>` collects fail cases after the model is built:
 
-- MUST loop: the user types an input and sees the model's answer, then says whether it is right. If not, they type the right answer or describe the problem in words. Each case is appended to `data/fails.jsonl`.
-- MUST, on exit, offer to improve now. The teacher writes the expected answer where only a problem was described, writes many rephrasings of each fail case, and adds targeted pairs. The model retrains from the best weights, is evaluated, and the best round is kept, all with the same panel.
+- MUST loop: the user types an input and sees the model's answer, then says whether it is right. If not, they type the right answer or say what is wrong in words; the teacher turns their words into the right answer, which they confirm. Each case is appended to `data/fails.jsonl`.
+- MUST, on exit, offer to improve now. The teacher re-checks the training pairs most like each fail case against the confirmed answers (prepare drops those it rejects), writes many rephrasings of each fail case, and adds targeted pairs. The model retrains from the best weights, is evaluated, and the best round is kept, all with the same panel.
 - MUST keep fail cases as a permanent regression set that `eval` always reports, and never train on them directly.
 
 ### Teacher

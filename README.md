@@ -72,11 +72,13 @@ The test pairs of the areas and your fail cases are never trained on.
 
     uv run corrigan38 fix models/smart-home
 
-Type an input and see the answer. If it is wrong, type the right answer, or press enter and
-describe the problem in words. Each case goes to `data/fails.jsonl`. When you finish, it offers
-to improve: the teacher fills in the answers you described, writes rephrasings of each case and
-pairs like it, and the model trains on from the best weights. The best round is kept. `eval`
-reports the fail cases every time, as a regression test.
+Type an input and see the answer. If it is wrong, say what it should be in your own words
+("it should go to channel 102"), or type the exact answer. The teacher works out the right answer
+and you confirm it. Each case goes to `data/fails.jsonl`. When you finish, it offers to improve:
+the teacher re-checks the training pairs most like each case and drops the ones that disagree
+with your answers, writes rephrasings of each case and pairs like it, and the model trains on
+from the best weights. The best round is kept. `eval` reports the fail cases every time, as a
+regression test.
 
 ### Try it, export it
 

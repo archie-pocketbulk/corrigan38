@@ -115,13 +115,22 @@ def batch(task: dict, spec: dict, plan: dict) -> tuple[str, str]:
     return f"You write training data for a tiny language model. {JSON_ARRAY}", "\n".join(lines)
 
 
-def review(task: dict, spec: dict, pairs: list[dict]) -> tuple[str, str]:
+def review(
+    task: dict, spec: dict, pairs: list[dict], confirmed: list[dict] = ()
+) -> tuple[str, str]:
     items = "\n".join(
         f"{i}. input: {json.dumps(p['input'], ensure_ascii=False)}\n"
         f"   output: {json.dumps(p['output'], ensure_ascii=False)}"
         for i, p in enumerate(pairs, 1)
     )
-    user = f"""{task_block(task, spec)}
+    known = "".join(
+        f"- input: {json.dumps(c['input'], ensure_ascii=False)}\n"
+        f"  output: {json.dumps(c['output'], ensure_ascii=False)}\n"
+        for c in confirmed
+    )
+    if known:
+        known = f"The user confirmed these answers; judge pairs like them the same way:\n{known}"
+    user = f"""{task_block(task, spec)}{known}
 For each numbered pair, decide whether the output is exactly right for its input under the task \
 and the rules: every part handled, nothing invented, the exact format.
 
@@ -187,22 +196,33 @@ def fails(task: dict, spec: dict, cases: list[dict], per: int) -> tuple[str, str
     listed = "\n".join(
         f"{i}. input: {json.dumps(case['input'], ensure_ascii=False)}\n"
         f"   model said: {json.dumps(case['got'], ensure_ascii=False)}\n"
-        f"   the user says: {case.get('answer') or case.get('problem')}"
+        f"   right output: {json.dumps(case['output'], ensure_ascii=False)}"
         for i, case in enumerate(cases, 1)
     )
     user = f"""{task_block(task, spec)}
-FAIL CASES. The trained model got these inputs wrong, and the user said what was wrong:
+FAIL CASES. The trained model got these inputs wrong; the user confirmed each right output:
 {listed}
 
 For each numbered case return:
-- "output": the exactly right output for its input, following the user
 - "rephrasings": {per} NEW pairs whose inputs mean exactly the same as the case, so the same \
 output is right; vary the wording, word order, length and tone, and add the odd typo
 - "pairs": {per // 2} NEW pairs on the same theme with other values or details, each with its \
 own right output
 {pair_format(task, spec)}
-Return [{{"i": 1, "output": ..., "rephrasings": [...], "pairs": [...]}}, ...], one per case."""
+Return [{{"i": 1, "rephrasings": [...], "pairs": [...]}}, ...], one per case."""
     return f"You write training data for a tiny language model. {JSON_ARRAY}", user
+
+
+def correction(task: dict, spec: dict, text: str, got, said: str) -> tuple[str, str]:
+    user = f"""{task_block(task, spec)}
+CORRECTION. A tiny model gave the wrong output for this input.
+input: {json.dumps(text, ensure_ascii=False)}
+model said: {json.dumps(got, ensure_ascii=False)}
+the user says: {said}
+
+Return {{"output": ...}} with the exactly right output for the input, following the user and \
+the task."""
+    return f"You write training data for a tiny language model. {JSON_OBJECT}", user
 
 
 def interview_text(answers: dict) -> str:

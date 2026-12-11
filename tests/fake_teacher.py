@@ -140,18 +140,19 @@ def numbered(prompt: str, prefix: str) -> list[tuple[int, str]]:
     return [(int(i), json.loads(text)) for i, text in found]
 
 
-def fail_case(text: str, rng: random.Random) -> dict:
-    """The right answer to a smart-home input, rephrasings of it and pairs like it."""
+def right_output(text: str) -> dict:
     room = next(room for room in ROOMS if room in text)
     device = next(device for device in DEVICES if device in text)
     action = "off" if " off" in text else "on"
-    same = [command(rng, room, device, action) for _ in range(10)]
+    return {"actions": [{"target": device, "room": room, "action": action}]}
+
+
+def fail_case(text: str, rng: random.Random) -> dict:
+    """Rephrasings of a smart-home input and pairs like it."""
+    action = right_output(text)["actions"][0]
+    same = [command(rng, action["room"], action["target"], action["action"]) for _ in range(10)]
     same = [p for p in same if "set the" not in p["input"]]
-    return {
-        "output": {"actions": [{"target": device, "room": room, "action": action}]},
-        "rephrasings": same,
-        "pairs": [command(rng, room) for _ in range(5)],
-    }
+    return {"rephrasings": same, "pairs": [command(rng, action["room"]) for _ in range(5)]}
 
 
 def interview(prompt: str) -> str:
@@ -168,6 +169,9 @@ def reply_to(prompt: str, rng: random.Random) -> str:
         return interview(prompt)
     if "TEST AREAS" in prompt:
         return json.dumps({"areas": AREAS})
+    if "CORRECTION" in prompt:
+        text = json.loads(re.search(r'^input: (".*")$', prompt, re.M).group(1))
+        return json.dumps({"output": right_output(text)})
     if "FAIL CASES" in prompt:
         cases = numbered(prompt, "input: ")
         return json.dumps([{"i": i, **fail_case(text, rng)} for i, text in cases])
