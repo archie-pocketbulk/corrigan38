@@ -157,14 +157,9 @@ static inline void c38__layer_forward(c38_model *m, int layer, int pos)
         m->x[j] += m->tmp[j];
 }
 
-/* one token at position pos, through the final norm into m->h */
-static inline void c38__hidden(c38_model *m, int token, int pos)
+static inline void c38__transform(c38_model *m, int pos)
 {
-    const int d = m->d, hd = d / m->H;
-    const int8_t *emb = (const int8_t *)m->emb;
-    const float scale = c38__f32(m->emb_scale, (size_t)token);
-    for (int j = 0; j < d; j++)
-        m->x[j] = (float)emb[(size_t)token * (size_t)d + (size_t)j] * scale;
+    const int hd = m->d / m->H;
     for (int i = 0; i < hd / 2; i++) {
         const float angle = (float)pos * powf(10000.0f, -2.0f * (float)i / (float)hd);
         m->cos[i] = cosf(angle);
@@ -172,11 +167,20 @@ static inline void c38__hidden(c38_model *m, int token, int pos)
     }
     for (int layer = 0; layer < m->L; layer++)
         c38__layer_forward(m, layer, pos);
-    c38__norm(m->x, m->final_norm, m->h, d);
+    c38__norm(m->x, m->final_norm, m->h, m->d);
     m->tokens++;
 }
 
-/* the logit of token v for the state in m->h: one row of the tied output layer */
+static inline void c38__hidden(c38_model *m, int token, int pos)
+{
+    const int d = m->d;
+    const int8_t *emb = (const int8_t *)m->emb;
+    const float scale = c38__f32(m->emb_scale, (size_t)token);
+    for (int j = 0; j < d; j++)
+        m->x[j] = (float)emb[(size_t)token * (size_t)d + (size_t)j] * scale;
+    c38__transform(m, pos);
+}
+
 static inline float c38__score(const c38_model *m, int v)
 {
     const int8_t *row = (const int8_t *)m->emb + (size_t)v * (size_t)m->d;

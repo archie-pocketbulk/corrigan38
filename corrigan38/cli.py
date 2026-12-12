@@ -10,6 +10,7 @@ from .design import design
 from .export import export
 from .fix import fix
 from .generate import generate
+from .listen import hear, listen
 from .llm import Meter
 from .prepare import prepare
 
@@ -38,7 +39,8 @@ FLAGS = {
     "--steps": {"type": int, "default": 0, "help": "training steps (default: from prepare)"},
     "--max-min": {"type": float, "default": 0, "help": "training time cap in minutes"},
     "--note": {"default": "", "help": "what you saw the model get wrong"},
-    "text": {"help": "the input to answer"},
+    "--wav": {"help": "a 16-bit WAV file to hear and answer, instead of text"},
+    "text": {"nargs": "?", "help": "the input to answer"},
 }
 GPUS = ["--local", "--runpod", "--modal"]
 COMMANDS = {
@@ -50,7 +52,7 @@ COMMANDS = {
         "try the model, mark wrong answers, then improve it",
         ["--max-cost", *GPUS, "--steps", "--max-min", "--workers"],
     ),
-    "run": ("try the model on this computer", ["text"]),
+    "run": ("try the model on this computer", ["text", "--wav"]),
     "export": ("C headers, Arduino sketch and PC program in export/", []),
     "new": ("step by step: create a project folder with task.yaml", ["--kind"]),
     "design": ("step by step: the teacher writes spec.json", ["--max-cost"]),
@@ -69,8 +71,12 @@ COMMANDS = {
         "learn from the misses and the weakest test areas, and train again",
         ["--n", "--note", "--workers", "--max-cost", "--steps", *GPUS, "--max-min"],
     ),
+    "listen": (
+        "speech to text: Modal voices read the inputs, then a tiny model learns to hear them",
+        ["--max-cost", "--steps", "--max-min"],
+    ),
 }
-PAID = ("design", "areas", "generate", "check", "improve")
+PAID = ("design", "areas", "generate", "check", "improve", "listen")
 GUIDED = ("train", "fix")
 SETTINGS = {
     "max_cost": "limit",
@@ -104,6 +110,8 @@ def paid(task: project.Project, args: argparse.Namespace, meter: Meter) -> None:
         generate(task, args.n or 20000, args.workers, meter)
     elif args.command == "check":
         check(task, args.workers, meter, args.votes)
+    elif args.command == "listen":
+        listen(task, meter, args.steps, args.max_min)
     else:
         rounds.improve(
             task,
@@ -159,5 +167,11 @@ def main(argv: list[str] | None = None) -> None:
         rounds.evaluate(task)
     elif args.command == "export":
         export(task)
-    else:
+    elif args.wav:
+        heard = hear(task, Path(args.wav))
+        print(f"heard: {heard}")
+        answer(task, heard)
+    elif args.text:
         answer(task, args.text)
+    else:
+        raise SystemExit("give the input to answer, or --wav clip.wav")

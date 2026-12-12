@@ -1,4 +1,5 @@
 import json
+import sys
 import threading
 from http.server import ThreadingHTTPServer
 
@@ -166,7 +167,8 @@ def test_the_modal_container_streams_the_log_then_returns_the_results(tmp_path):
         "open('out/model.bin', 'wb').write(open(sys.argv[1], 'rb').read())\n"
     )
     root = tmp_path / "work"
-    items = list(modal_gpu.run_trainer(trainer, root, {"train.json": b"C381"}, ["train.json"]))
+    command = [sys.executable, str(trainer)]
+    items = list(modal_gpu.run_trainer(command, root, {"train.json": b"C381"}, ["train.json"]))
     assert items == ['{"step": 1}', {"model.bin": b"C381"}]
 
 

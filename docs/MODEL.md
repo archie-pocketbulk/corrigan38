@@ -75,3 +75,87 @@ The model only ever sees and writes markers such as `<DEVICE_1>`, `<ROOM_1>`; th
 * The answer to a training pair is rewritten with the same markers: each value of the input, matched as a whole word and ASCII case-insensitive, becomes its marker. A value the input did not have stays literal.
 * Filling replaces `<NAME_k>` in the model's reply with the value as written in the input. Unknown markers stay as written.
 `corrigan38/runtime/c38_slots.h` and `corrigan38/slots.py` implement exactly this; `tests/test_entities.py` checks they agree.
+
+## Speech to text
+`corrigan38/speech.py` is the numpy reference, `corrigan38/lexicon.py` turns phonemes into words and `corrigan38/listen_train.py` trains the model; `tests/test_speech.py` checks they agree. The C acoustic step and packed lexicon are described below.
+
+Front end: 16 kHz mono audio in [-1, 1]. Frame `n` is samples `160n .. 160n+399` times a symmetric Hann window (`np.hanning(400)`), zero-padded to a 512-point real FFT. The power `|X_k|^2`, `k = 0..256`, goes through 40 triangular filters evenly spaced on the mel scale `2595 log10(1 + f/700)` from 20 to 7600 Hz: 42 edges, filter `m` rises from edge `m` to `m+1` and falls to `m+2`. A frame's features are `ln(mel power + 1e-6)`. Before the model hears a clip (with its silent tail, below), every feature is shifted by the same amount so that the mean energy of the clip's 10 loudest frames (a frame's energy is the mean of its 40 features) is 0.5. A quiet microphone then sounds like the training audio. The tail is `ln 1e-6`, the lowest a feature can be, so it is never among the 10 while the clip has sound; in training the silence and noise put around a clip are left out of the 10 by position, so a short word is levelled the same way in training as when it is heard.
+
+Model: four frames side by side (160 values, frame after frame) make one step of 40 ms. `x = tmatvec(proj, frames)`, then the layers of the forward pass above (causal, rope, int8 key/value cache), then `logits[v] = s[v] * sum_j E[v][j] * rmsnorm(x, nf)[j]`. Class 0 is the CTC blank and class `n` is phoneme `n` of `classes` in `speech/lexicon.json`. 30 frames of silence (`ln 1e-6`) follow the audio, because a causal model writes a phoneme just after it hears it.
+
+Phonemes are Piper's espeak-ng IPA, one Unicode code point each after NFD, without combining marks, stress `ˈˌ`, length `ː`, linking `ʲ` and punctuation. A training target is the phonemes of the whole line run together with no word gaps, because espeak itself runs words together (`on the` is `ɔnðə`). Training picks the model with the lowest CTC loss on about 500 real MSWC test clips whose speakers MSWC never trained on, and stops after 20,000 steps with no better one; the rest of those speakers' clips (about 570) are only heard, for the share of real words right. Real recordings get espeak's phonemes for their text: an MSWC word clip gets the American voice's form of the word alone, and a LibriTTS sentence (at most 5 s) the American voice's phonemes for its normalized text.
+
+Words (`corrigan38/lexicon.py`): the vocabulary is the text model's word pieces in lower case without punctuation, plus the number words and the NATO alphabet (`alpha` .. `zulu`, with `juliet` and `xray`). Each word's pronunciations are each voice's for the word alone (American `en-us` and British `en-gb-x-rp` espeak) and each form Piper used for it at least twice, within `max(1, len // 3)` edits of one of those, inside a training line where the words and the space-separated phoneme groups line up one to one. The pronunciations make a trie; a node lists the words that end there. A bigram over the training inputs, with start and end marks and Witten-Bell smoothing (`P(w|v) = (c(v,w) + T(v) P(w)) / (c(v) + T(v))`, `T(v)` the number of different words after `v`, `P(w) = (c(w) + 1) / (N + V + 2)`), scores word sequences.
+
+Decoding uses a CTC prefix beam search over hypotheses `(words, trie node)`. Each stores
+blank and non-blank log scores. Keep the 32 best by acoustic score plus LM. At each step,
+subtract 1.0 from the blank log probability. Extend with phones strictly less than 7.0
+below the best adjusted score. Blank and repetitions remain possible regardless of that
+cutoff. A new phone moves down the trie or starts a new word after a word end. Committing
+a word adds `0.5 * log P(w|v) + 0.5`. At completion only the root or a word end qualifies.
+Add `0.5 * log P(end|w)` before the final selection below.
+
+Numbers (`corrigan38/spoken_numbers.py`): the speech model knows no digits. Before Piper reads an input and before it becomes a target, each run of digits becomes words: `0..999999` as `one hundred forty three` (no "and"), and a run with a leading zero or more than six digits digit by digit (`007` is `zero zero seven`). After decoding, number words go back to digits, greedily left to right: `ones` or `teen` may be followed by `hundred` or `thousand`; `tens` by `ones` or `thousand`; `hundred` by `ones`, `teen`, `tens` or `thousand`; `thousand` by `ones`, `teen` or `tens`; `zero` by nothing. `hundred` needs the number so far below 20, `thousand` may come once, and `and` is skipped between `hundred`/`thousand` and a word that may follow it. Any other word ends the number, so `five six` is `5 6`. Before the numbers, each run of two or more NATO words becomes the word of their first letters (`bravo alpha tango` is `bat`); one alone stays a word. The bigram also counts every pair of NATO words as a sentence of its own.
+
+File `speech/model.bin`: a model.bin (V = phonemes + 1, `bos eos sep body` = 0) whose embedding rows are the CTC head, followed by `gamma f32` and the ternary projection `[d][160]` in the same 2-bit packing (`40d` bytes). Flash is the model.bin formula plus `4 + 40d`, plus the lexicon and bigram; RAM is the workspace above plus the front end's buffers and the beam.
+
+
+### Speech export and board integration
+
+Require at least one frame in which a phoneme exceeds the unadjusted blank by 1.5 or more.
+If the adjusted beam chooses silence, return an empty transcript. Otherwise rescore the
+finished hypotheses once. A single word keeps 5% of the original start and end LM terms
+and the full word bonus. Reject a single word if any different completed transcript is
+less than 0.1 log units behind. Alternate pronunciations of the same word do not compete.
+These thresholds are empirical. They do not estimate the probability of a correct action.
+Speech with no frames or a range below 0.01 in the per-frame maximum log-mel value returns
+an empty transcript before levelling. This handles silence and near-constant test tones.
+
+The export supplies `speech.bin` (byte-identical to speech/model.bin) and `lexicon.bin`.
+Use trusted assets from the same export, memory mapped or embedded in flash. Keep the JSON
+source for training and the Python decoder. The C code uses little-endian model data.
+
+* Include `c38_speech.h`. Call `c38_speech_init(&m, bin, bytes, workspace, capacity)` with
+  at least `c38_workspace_bytes(bin)` bytes. This model needs max(d, ffn) of at least 160
+  for the projection. A nonzero result indicates failure. For each group of four levelled
+  log-mel frames, pass 160 floats to `c38_speech_step(&m, frames, pos)`. Start at position
+  zero for each clip and increment by one. Consume the V logits before the next call.
+  A position outside [0, T) returns NULL. Append the silent tail before stacking.
+* Include `c38_lexicon.h`. Call `c38_lexicon_init(&lex, bytes, size)`, check success (zero)
+  and check `lex.classes == m.V`. Start at node zero and use `c38_child` with a class ID.
+  Read word IDs with `c38_ending` starting at index zero. Both return −1 if absent.
+  `c38_word` returns the spelling in flash. `c38_word_score` returns the natural log
+  probability, before LM weighting. The start and end IDs are W and W+1.
+* Define `C38_WORKSPACE_BYTES` before including `c38_answer.h` to enlarge its static
+  `c38_workspace` for sharing. Size to the larger workspace, use a separate speech
+  model struct and run the two phases sequentially. The next phase destroys the prior KV cache.
+  The default allocation remains text only. Both headers use caller-owned storage.
+* Firmware still needs the microphone, front end, CTC search, number and NATO conversion,
+  button handling and IR driver. See [the measured scope](../FINDINGS_LOG.md) for the
+  memory budget and host parity results. Measure the linked application on the target board.
+
+#### C3L1 layout
+
+Packed values have no padding. The 20-byte header contains magic `C3L1`, four little-endian
+u16 counts (words W, nodes N, terminal word IDs E, classes) and two u32 values (total bigram
+count and file size). Class IDs directly index model outputs. The tables follow in this order.
+
+1. N label bytes in breadth-first order, then N+1 u16 child boundaries and N+1 u16
+   terminal boundaries. Each pair of adjacent boundaries is a half-open interval.
+2. E terminal word IDs (u16), W+1 byte offsets (u16) and NUL-terminated UTF-8 word strings.
+3. W+2 rows, each with a u32 byte offset from the pair stream, a u16 follower count,
+   a u32 outgoing total and a u32 incoming total.
+4. Per row, increasing follower IDs encoded as pairs of unsigned base-128 integers,
+   least significant group first, with the high bit indicating continuation. The first
+   value is the ID minus the previous ID minus one (previous starts at −1). The second
+   is the exact count. A lookup scans only that row and applies Witten-Bell smoothing.
+
+The TV fast path is enabled for the named generate task with the matching actions. Its C
+word tables come from `tv.py`. Both paths normalize ASCII case and whitespace for inputs
+shorter than 128 bytes, and defer unmatched commands to the model. A search shortcut accepts
+one alphabetic term of 2 to 32 characters except “for”, “please” and “now”.
+For an isolated alphabetic word (including apostrophes), `DIRECT` names literal actions,
+`DIRECTIONS` selects one navigation step and `STANDALONE` admits other known commands
+to the text model. Other isolated words yield an empty array. A short HDMI request with
+an explicit port 1 through 4 supports either “HDMI” or “H D M I”. Missing or garbled
+single-token ports and split digit strings yield an empty array.

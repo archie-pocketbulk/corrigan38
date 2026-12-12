@@ -8,11 +8,17 @@
 #include "model.h"
 #include "vocab.h"
 #include "c38_tok.h"
+#ifdef C38_TV_PREFIXES
+#include "c38_tv.h"
+#endif
 #if C38_SLOTS
 #include "c38_slots.h"
 #endif
 
-static uint8_t c38_workspace[C38_WS_BYTES];
+#ifndef C38_WORKSPACE_BYTES
+#define C38_WORKSPACE_BYTES C38_WS_BYTES
+#endif
+static uint8_t c38_workspace[C38_WORKSPACE_BYTES];
 static c38_model c38_m;
 
 static inline int c38__append(char *out, int written, int max, const char *format, ...)
@@ -85,6 +91,11 @@ static inline int c38_answer(const char *line, char *answer, int max)
 {
     if (c38_m.V == 0 && c38_init(&c38_m, c38_model_data, c38_workspace, sizeof c38_workspace))
         return -1;
+#ifdef C38_TV_PREFIXES
+    const int written = c38__tv_route(line, answer, max);
+    if (written)
+        return written < 0 || written >= max ? -1 : 0;
+#endif
     return c38__answer(line, answer, max);
 }
 #endif

@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import reference, slots
+from . import reference, slots, tv
 from .entities import Span, spans_of, tag_pieces, tag_prompt, token_ranges
 from .prepare import option_piece, question_piece
 from .project import Project
@@ -36,6 +36,10 @@ def find_entities(runner: Runner, text: str) -> list[Span]:
 
 
 def generate_text(runner: Runner, text: str) -> str:
+    if tv.enabled(runner.task):
+        answer = tv.route(text)
+        if answer is not None:
+            return answer
     spans = find_entities(runner, text) if runner.tag else []
     slotted, values = slots.mark(text, spans, runner.entities)
     prompt = runner.tok.prompt(slotted, limit=runner.model.config["T"] - 1)
