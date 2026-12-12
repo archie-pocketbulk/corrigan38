@@ -5,7 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import panel, prompts, runner, runpod, train
+from . import panel, prompts, runner, runpod, train, tv
 from .check import check
 from .entities import locate
 from .filters import allowed_paths, extract_json, make_filter, output_problem
@@ -156,7 +156,8 @@ def evaluate(project: Project, run: Path | None = None, limit: int = 500) -> dic
     run = run or latest_run(project)
     path = run / "eval.json"
     sets = eval_sets(project, limit)
-    digest = hashlib.sha256(json.dumps(sets).encode()).hexdigest()[:16]
+    version = b"tv-2" if tv.enabled(project.task) else b""
+    digest = hashlib.sha256(version + json.dumps(sets).encode()).hexdigest()[:16]
     if not path.exists() or json.loads(path.read_text()).get("sets") != digest:
         write_json(path, {**measure(project, run, sets), "sets": digest})
     report = json.loads(path.read_text())

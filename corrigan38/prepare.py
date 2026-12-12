@@ -7,7 +7,7 @@ import random
 import re
 import statistics
 
-from . import sizing, slots
+from . import sizing, slots, speech
 from .entities import entity_types, locate, tag_pieces, tag_row
 from .filters import allowed_paths, normalise
 from .project import Project, read_jsonl, write_jsonl
@@ -41,7 +41,9 @@ def typo(text: str, rng: random.Random) -> str:
 
 
 def add_noise(text: str, rng: random.Random) -> str:
-    kind = rng.choice(("typo", "typo", "case", "filler", "punctuation"))
+    kind = rng.choice(("typo", "typo", "case", "filler", "punctuation", "spoken"))
+    if kind == "spoken":
+        return speech.as_transcript(text)
     if kind == "case":
         return text.upper()
     if kind == "filler" and rng.random() < 0.6:

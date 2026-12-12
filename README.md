@@ -4,7 +4,8 @@ Describe a task in plain words and get a tiny model that runs offline on an ESP3
 
 **[Try the TV remote demo](https://archie-pocketbulk.github.io/corrigan38/)**: a 1M-parameter
 model made with corrigan38, running in your browser as 530 KB of WebAssembly built from the same C
-code as the ESP32 runtime. The page is `docs/index.html`; GitHub Pages serves it from `docs/`.
+code as the ESP32 runtime. Press Speak to say a command instead: a 313 KB speech model hears it,
+also in your browser. The page is `docs/index.html`; GitHub Pages serves it from `docs/`.
 
 A strong model, the planner, plans the work in a few calls: the task, the data design, the test
 areas and what is missing. A cheap open model, the teacher, writes and checks thousands of
@@ -215,6 +216,88 @@ or Ctrl-C. As a backstop, the pod stops itself after `--max-min` plus 5 minutes,
 computer goes away. Check https://www.runpod.io/console/pods if a run ends with a message that
 the delete failed.
 
+## Speech to text
+
+`listen` puts a speech model in front of the text model. You speak, it writes the words, and the
+text model answers them. The model hears phonemes, the sounds of speech. A search then keeps only
+the words the text model knows, in the orders its inputs use them. Full speech recognition
+runs on your computer. The C export supports acoustic inference and flash lexicon lookup.
+The board still needs audio capture, feature extraction, beam decoding and postprocessing.
+
+    uv sync --extra modal                     # and a Modal token in .env, as above
+    uv run corrigan38 listen models/smart-home
+    uv run corrigan38 run models/smart-home --wav clip.wav
+
+- Piper, a text-to-speech program, reads about 60,000 lines on Modal (each training input 2 to
+  13 times), in six voices with about 1,070 speakers, men and women: American, British and
+  Irish, Scottish, Canadian, Indian, and English as a second language. Piper never goes on the
+  board.
+- Real people teach it too. From the Multilingual Spoken Words Corpus it takes up to 100
+  recordings of each word the text model knows, cut from Common Voice volunteers on their own
+  microphones. From LibriTTS it takes about 18,000 short sentences read by 247 people. Both are
+  CC BY 4.0. All the audio stays in a Modal Volume.
+- About 1,070 more MSWC words, said by people MSWC never trained on, are kept out of training.
+  About 500 of them pick the best model while it trains. The rest give the final score. No
+  speaker is in both.
+- The model trains on a Modal GPU, for up to 3 hours. Each batch adds fresh noise, room echo,
+  volume, a random microphone tone and up to a second of silence before and after. Whenever it
+  finds a better model, at most every 10 minutes, it writes `speech/model.bin`, so you can try
+  each one while it trains on.
+- `--max-cost` defaults to $1. The trainer subprocess gets the smaller of the remaining
+  estimated spend and `--max-min` (default 180 for training, up to 30 for scoring alone).
+  Startup, synthesis, fetching and provider billing can differ from estimates. A timeout
+  during scoring preserves completed training. Recheck the budget before resuming.
+- To search for a word it does not know, spell it with the NATO alphabet: "search bravo alpha
+  tango" becomes `search bat`.
+- Inputs with a word the text model does not know, such as a typo or a rare name, are left out.
+  The model writes lower-case words with no punctuation.
+- Numbers are heard as words and handed to the text model as digits: "volume fifty six" becomes
+  `volume 56`. Any whole number up to 999,999 works, even one the data never had.
+
+`export` puts the speech model in `speech.zip` with the Python that hears with it, which a web
+page can run with Pyodide, as the demo's Speak button does. The demo's "save" link under each
+spoken message downloads it as a WAV file for `recordings/`.
+
+`listen` prints the share of words it gets wrong on held-out inputs, read by speakers it never
+heard, in all and for each voice, and how often the text model gives the same answer as for the typed input. It also
+prints the share of the real held-out words it hears right. Those voices are synthetic, so the
+real test is your own voice. Put 16-bit WAV files in
+`models/smart-home/recordings/`, each with a `.txt` of the same name that holds the words, and
+run `listen` again. Recordings are only measured, never trained on. Run `listen` after new data
+and it only speaks and trains what changed.
+
+### Inspect a speech run offline
+
+    uv run python -m corrigan38.speech_report models/tv-remote-actions
+
+For a side-by-side comparison, add `--baseline PATH` and optionally `--candidate PATH`.
+Each directory needs `model.bin` and `lexicon.json`. Both use the current decoder and the
+same text run. Use `--text-run 3` to select a run. The report prints local transcripts,
+original PCM samples at the rails and typed versus heard actions. Agreement can include two
+wrong answers. Add `--gate 183 184 568` to check a two percentage point margin on supplied
+correct counts and a common total. Use matching splits and decoder settings. Nothing uploads,
+trains or publishes. To replay an existing sweep cache, use `--cache file.npz` with the
+matching `file.json` labels and `--split real_val`, `real_test` or `val`. Cached replay
+excludes the audio front end. On the TV project, add `--split val --text-run 4` to score
+the complete action arrays against `data/heldout.jsonl`. The report separates correct
+actions, misses and wrong nonempty answers. False triggers are the subset of wrong answers
+on samples that should have produced no action. See [the measurements](FINDINGS_LOG.md).
+
+Training logs in `speech/train_log.jsonl` give loading time, batch size, average milliseconds
+per step excluding validation, clips/s, cumulative validation time, best step on `real_val`
+and stop reason. Final held-out scoring prints its own duration. Scores include the MSWC
+test count, empty and split outputs, and NATO subset. A paid `listen` run re-scores missing,
+legacy or mismatched `heard.json` files. Check the budget before running it.
+
+For the `tv-remote-actions` task, short absolute volume requests accept 0 through 100,
+including spoken forms. “Up a bit” and “down a bit” mean one volume step. Short incomplete
+phrases such as “turn it it” return `[]`. A single alphabetic search term like “search bat”
+is copied directly, including a term produced by NATO spelling. An isolated NATO letter or
+unknown word returns `[]`. Say “switch to HDMI two” with an explicit port or use a single
+direction such as “left” for one navigation step. Short speech with weak or competing
+evidence may return no words. Other phrases can still trigger an incorrect action.
+Review the recording report before enabling IR output.
+
 ## Run it on an ESP32
 
 `export` writes `export/` in the project:
@@ -223,6 +306,8 @@ the delete failed.
   vocabulary in `vocab.h` and the runtime headers.
 - `pc.c` runs the same code on your computer.
 - `README.md` lists the flash and RAM the model needs.
+- With speech, `speech.bin` and `lexicon.bin` are separate firmware assets. The sketch
+  runs the text model only. See [the C interfaces and memory limits](docs/MODEL.md).
 
 Try it on your computer first:
 
@@ -258,6 +343,8 @@ each header shows the lower-level calls, such as `c38_generate`, `c38_decide` an
       data/checked.jsonl   the teacher's verdicts
       data/train.json      training rows and the model size
       runs/1/              model.bin, ckpt.pt, tokenizer.json, train_log.jsonl, eval.json
+      speech/              the speech model, its words and phonemes, its eval
+      recordings/          your own WAV files and their words, to test speech
       export/              C code for the board
 
 Keys stay in `.env` or your environment. corrigan38 never writes them to a project or an export.

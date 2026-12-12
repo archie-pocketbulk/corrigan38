@@ -1,17 +1,28 @@
 """Export stage: C headers for the model, vocabulary and placeholders, plus a sketch."""
 
 import itertools
+import json
 import shutil
 import textwrap
+import zipfile
 from pathlib import Path
 
-from . import runner, sizing
+from . import packing, runner, sizing, tv
 from .entities import tag_pieces
 from .prepare import option_piece, question_piece
 from .project import Project, best_run
 from .tokenizer import Tokenizer
 
 RUNTIME = Path(__file__).parent / "runtime"
+# the modules speech.hear needs, for a page that runs them in Pyodide
+SPEECH_FILES = (
+    "__init__.py",
+    "speech.py",
+    "lexicon.py",
+    "reference.py",
+    "sizing.py",
+    "spoken_numbers.py",
+)
 SKETCH_FILES = (
     "c38_load.h",
     "c38_infer.h",
@@ -137,8 +148,28 @@ def question_table(model: runner.Runner) -> list[dict]:
     return table
 
 
+FIRMWARE = """## Flash an ESP32
+
+1. Open `corrigan38/corrigan38.ino` in the Arduino IDE with the esp32 boards package.
+2. Pick your board (ESP32 or ESP32-S3) and upload.
+3. Open the Serial Monitor at 115200 baud, set it to Newline, and type an input.
+
+The board prints the answer and its speed in tokens per second. The ESP32-C3 works too, but it
+has no floating-point unit, so it is several times slower.
+
+## Use it in your own firmware
+
+Copy the files in `corrigan38/` into your project and call
+`c38_answer(text, answer, sizeof answer)` from `c38_answer.h`. For one question of a decide
+model, call `c38_decide(&c38_m, "question id", text, probs)` after the first `c38_answer`.
+When the model knows entity types, `c38_entities(&c38_m, text, spans, C38_MAX_SPANS)` finds
+them: each `c38_span` has a type (an index into `c38_entity_type`), a start and a length.
+"""
+
+
 def readme(task: dict, config: dict, flash: int, run: str) -> str:
-    return f"""# {task["name"]}
+    return (
+        f"""# {task["name"]}
 
 A {sizing.parameters(config) // 1000}k-parameter ternary transformer made by corrigan38 \
 (run {run}).
@@ -159,41 +190,77 @@ A {sizing.parameters(config) // 1000}k-parameter ternary transformer made by cor
 
 `model.wasm` holds the model and needs no imports. Call `_initialize()` once, write the input
 as UTF-8 with a zero byte into the buffer at `c38_input()`, then `c38_run()` returns where the
-answer starts. `docs/index.html` in the corrigan38 repo shows it.
+answer starts. `docs/index.html` in the corrigan38 repo shows it. When the project has a speech
+model, `speech.zip` holds it with the Python that hears with it, and the page runs that in
+Pyodide: `speech.hear(listener, audio, rate)` returns what the text model should read.
 
-## Flash an ESP32
-
-1. Open `corrigan38/corrigan38.ino` in the Arduino IDE with the esp32 boards package.
-2. Pick your board (ESP32 or ESP32-S3) and upload.
-3. Open the Serial Monitor at 115200 baud, set it to Newline, and type an input.
-
-The board prints the answer and its speed in tokens per second. The ESP32-C3 works too, but it
-has no floating-point unit, so it is several times slower.
-
-## Use it in your own firmware
-
-Copy the files in `corrigan38/` into your project and call
-`c38_answer(text, answer, sizeof answer)` from `c38_answer.h`. For one question of a decide
-model, call `c38_decide(&c38_m, "question id", text, probs)` after the first `c38_answer`.
-When the model knows entity types, `c38_entities(&c38_m, text, spans, C38_MAX_SPANS)` finds
-them: each `c38_span` has a type (an index into `c38_entity_type`), a start and a length.
 """
+        + FIRMWARE
+    )
 
 
-def export(project: Project) -> Path:
+def tv_tables() -> dict[str, str]:
+    numbers = sorted(set(" ".join(tv.LEVELS).split()) | {"thousand"})
+    return {
+        "LEVELS": "\0".join(tv.LEVELS),
+        "NUMBERS": " ".join(numbers),
+        "FRAGMENTS": tv.FRAGMENTS + " tv",
+        "PREFIXES": "\0".join(tv.PREFIXES) + "\0",
+        "DIRECT": tv.DIRECT,
+        "DIRECTIONS": tv.DIRECTIONS,
+        "STANDALONE": tv.STANDALONE,
+        "PORTS": "\0".join(tv.PORTS) + "\0",
+    }
+
+
+def tv_header() -> str:
+    return "".join(f"#define C38_TV_{k} {c_string(v)}\n" for k, v in tv_tables().items())
+
+
+def export(project: Project, out: Path | None = None) -> Path:
     run = best_run(project)
     blob = (run / "model.bin").read_bytes()
     model = runner.load(project, run)
-    out = project.path("export")
+    out = out or project.path("export")
     sketch = out / "corrigan38"
     sketch.mkdir(parents=True, exist_ok=True)
     questions = question_table(model) if project.task["kind"] == "decide" else []
     (sketch / "model.h").write_text(model_h(blob, model.model.config))
-    (sketch / "vocab.h").write_text(vocab_h(model.tok, questions, tagging_of(model)))
+    vocab = vocab_h(model.tok, questions, tagging_of(model))
+    if tv.enabled(project.task):
+        vocab += tv_header()
+        shutil.copy(RUNTIME / "c38_tv.h", sketch / "c38_tv.h")
+    (sketch / "vocab.h").write_text(vocab)
     for name in SKETCH_FILES:
         shutil.copy(RUNTIME / name, sketch / name)
     for name in ("pc.c", "wasm.c"):
         shutil.copy(RUNTIME / name, out / name)
-    (out / "README.md").write_text(readme(project.task, model.model.config, len(blob), run.name))
+    notes = readme(project.task, model.model.config, len(blob), run.name)
+    if project.path("speech", "model.bin").exists():
+        tables = tv_tables() if tv.enabled(project.task) else {}
+        table_bytes = sum(len(v.encode()) + 1 for v in tables.values())
+        assets = packing.board_files(
+            project.path("speech"), out, model.model.config, model.tok.pieces, table_bytes
+        )
+        notes += assets
+        for name in ("c38_lexicon.h", "c38_speech.h"):
+            shutil.copy(RUNTIME / name, sketch / name)
+        print(assets.strip())
+    (out / "README.md").write_text(notes)
+    write_speech_zip(project.path("speech"), out / "speech.zip")
     print(f"wrote {out} from run {run.name}")
     return out
+
+
+def write_speech_zip(folder: Path, path: Path) -> None:
+    """The speech model, its lexicon and the Python that hears with them, if listen has run."""
+    if not (folder / "model.bin").exists():
+        return
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for name in SPEECH_FILES:
+            bundle.write(Path(__file__).parent / name, f"corrigan38/{name}")
+        bundle.write(folder / "model.bin", "model.bin")
+        saved = json.loads((folder / "lexicon.json").read_text())
+        bundle.writestr(
+            "lexicon.json", json.dumps(saved, ensure_ascii=False, separators=(",", ":"))
+        )

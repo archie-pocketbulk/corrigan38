@@ -109,8 +109,12 @@ def attention(
 
 
 def step(model: Model, cache: dict, token: int, pos: int, kv8: bool = True) -> np.ndarray:
+    return step_from(model, cache, model.emb[token] * model.emb_scale[token], pos, kv8)
+
+
+def step_from(model: Model, cache: dict, x: np.ndarray, pos: int, kv8: bool = True) -> np.ndarray:
+    """The logits for the input vector x at position pos; speech feeds frames this way."""
     ffn = model.config["ffn"]
-    x = model.emb[token] * model.emb_scale[token]
     for index, layer in enumerate(model.layers):
         gamma, mats = layer["gamma"], layer["mats"]
         qkv = ternary_matvec(mats[0], gamma[0], rms_norm(x, layer["n1"]))
