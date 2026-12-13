@@ -1,13 +1,14 @@
-const EXAMPLES = ['turn it up a bit', 'put netflix on', 'switch to hdmi 2', 'pause it',
-  'subtitles on please', "it's way too loud", 'turn off in 30 minutes', 'turn the telly off'];
-const READY = 'Tap the microphone and speak';
+const EXAMPLES = ['Turn it up a bit', 'Put Netflix on', 'Switch to HDMI 2', 'Subtitles on'];
+const READY = 'Tap Speak, then tap Stop when you’re done.';
 const MISHEARD = 'If that is not what you said, try again a little slower.';
 const $ = (id) => document.getElementById(id);
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
 let model, ears, recorder;
 
 async function load() {
-  const bytes = await (await fetch('tv-remote.wasm?v=e292ea160d6e')).arrayBuffer();
+  const response = await fetch('tv-remote.wasm?v=e292ea160d6e');
+  if (!response.ok) throw new Error('Command model unavailable');
+  const bytes = await response.arrayBuffer();
   model = (await WebAssembly.instantiate(bytes)).instance.exports;
   model._initialize();
 }
@@ -77,7 +78,14 @@ function send(text, heard) {
   const raw = element('details', '');
   raw.append(element('summary', '', 'JSON'), element('code', '', reply || '(empty)'));
   card.append(said, actions(reply, heard), meta, raw);
-  $('log').prepend(card);
+  const log = $('log');
+  log.prepend(card);
+  if (log.children.length > 12) {
+    const link = log.lastChild.querySelector('a');
+    if (link) URL.revokeObjectURL(link.href);
+    log.lastChild.remove();
+  }
+  card.scrollIntoView({ block: 'nearest' });
 }
 
 // The speech model runs as the repo's Python (speech.zip from `corrigan38 export`) in Pyodide.
@@ -114,6 +122,9 @@ function setMic(state, message) {
   mic.classList.toggle('recording', state === 'recording');
   mic.setAttribute('aria-pressed', String(state === 'recording'));
   mic.setAttribute('aria-label', state === 'recording' ? 'Stop and hear' : 'Speak a command');
+  $('state').dataset.mode = state;
+  $('state').textContent = { ready: 'Ready', recording: 'Listening', busy: 'Working' }[state];
+  $('speak').textContent = { ready: 'Speak', recording: 'Stop', busy: 'Working…' }[state];
   $('status').textContent = message;
 }
 
@@ -127,15 +138,22 @@ function lastLine(error) {
 }
 
 async function speak() {
-  if (recorder) return recorder.stop();
+  if (recorder) return stopRecording();
   setMic('busy', 'Starting…');
   try {
     if (!ears) {
       ears = await loadEars((message) => setMic('busy', message));
-      $('hint').textContent = `Speak for up to ${seconds()} seconds, then tap again.`;
+      $('hint').textContent = 'Audio stays on your device. No IR commands are sent.';
     }
     setMic('busy', 'Waiting for the microphone…');
-    record(await navigator.mediaDevices.getUserMedia({ audio: true }));
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    try {
+      record(stream);
+    } catch (error) {
+      stream.getTracks().forEach((track) => track.stop());
+      recorder = null;
+      throw error;
+    }
   } catch (error) {
     const blocked = error.name === 'NotAllowedError';
     setMic('ready', blocked ? 'The microphone is blocked. Allow it for this page, then tap again.'
@@ -143,25 +161,39 @@ async function speak() {
   }
 }
 
+function stopRecording() {
+  if (!recorder || recorder.state === 'inactive') return;
+  setMic('busy', 'Processing audio…');
+  recorder.stop();
+}
+
 function record(stream) {
   const chunks = [];
   const started = performance.now();
   recorder = new MediaRecorder(stream);
   recorder.ondataavailable = (event) => chunks.push(event.data);
+  let stopSignal;
   recorder.onstop = () => {
+    stopSignal?.();
     stream.getTracks().forEach((track) => track.stop());
     clearTimeout(limit);
     clearInterval(clock);
     recorder = null;
     hear(new Blob(chunks));
   };
-  const limit = setTimeout(() => recorder.stop(), seconds() * 1000);
+  recorder.start();
+  try {
+    stopSignal = showSignal(stream);
+  } catch (error) {
+    console.warn("Microphone visualization unavailable", error);
+  }
+  const limit = setTimeout(stopRecording, seconds() * 1000);
   const tick = () => {
+    if (recorder.state !== 'recording') return;
     const left = Math.max(0, Math.ceil(seconds() - (performance.now() - started) / 1000));
     setMic('recording', `Listening… ${left} s left. Tap to stop.`);
   };
   const clock = setInterval(tick, 250);
-  recorder.start();
   tick();
 }
 
@@ -191,8 +223,8 @@ async function hear(blob) {
   let message = READY;
   try {
     const context = new AudioContext();
-    const audio = await context.decodeAudioData(await blob.arrayBuffer());
-    context.close();
+    const audio = await context.decodeAudioData(await blob.arrayBuffer())
+      .finally(() => context.close());
     const start = performance.now();
     const samples = audio.getChannelData(0);
     const text = ears.hear(samples, audio.sampleRate);
@@ -207,13 +239,13 @@ async function hear(blob) {
 }
 
 const canRecord = Boolean(window.MediaRecorder && navigator.mediaDevices);
-$('voice').hidden = !canRecord;
-if (!canRecord) $('try').textContent = 'This browser cannot record audio here, so try typing';
+$('mic').hidden = !canRecord;
 $('mic').addEventListener('click', speak);
 
 for (const text of EXAMPLES) {
   const button = document.createElement('button');
   button.type = 'button';
+  button.disabled = true;
   button.textContent = text;
   button.addEventListener('click', () => send(text));
   $('chips').append(button);
@@ -227,7 +259,10 @@ $('form').addEventListener('submit', (event) => {
 
 load().then(() => {
   $('text').disabled = $('send').disabled = false;
-  setMic('ready', READY);
+  document.querySelectorAll('#chips button').forEach((button) => button.disabled = false);
+  setMic('ready', canRecord ? READY : 'Microphone unavailable. Type a command below.');
+  if (!canRecord) $('state').textContent = 'Text only';
 }).catch(() => {
-  $('status').textContent = 'The command model could not load in this browser.';
+  $('state').textContent = 'Unavailable';
+  $('status').textContent = 'Could not load the command model. Reload the page to retry.';
 });

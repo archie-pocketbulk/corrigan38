@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speech to text + LLM under 1 MB · corrigan38</title>
+<meta name="description" content="Try a tiny voice-controlled TV remote in your browser.">
+<link rel="stylesheet" href="style.css?v=studio1">
+</head>
+<body>
+<header>
+  <a class="brand" href="./demo.html">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M3 14v4m6-10v16M16 4v24m7-18v12m6-8v4"/>
+    </svg>corrigan38
+  </a>
+  <a href="https://github.com/archie-pocketbulk/corrigan38">GitHub ↗</a>
+</header>
+<main>
+  <h1>Speech to text + LLM<br><em>under 1 MB.</em></h1>
+  <p class="lead">Try a voice remote that runs in your browser.<br>
+    Designed for the ESP32-S3 without PSRAM.</p>
+  <section aria-label="TV remote" class="console">
+    <div class="screen">
+      <div class="rail">
+        <span>TV remote</span>
+        <span id="state">Loading</span>
+      </div>
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <button id="mic" type="button" aria-pressed="false" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="2" width="6" height="12" rx="3"/>
+          <path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/>
+        </svg>
+        <span id="speak">Speak</span>
+      </button>
+      <p id="status" role="status">Loading the command model…</p>
+    </div>
+    <form id="form">
+      <input id="text" maxlength="200" autocomplete="off" aria-label="TV command"
+        placeholder="Or type a TV command…" disabled>
+      <button type="submit" id="send" aria-label="Run command" disabled>→</button>
+    </form>
+    <div id="chips" aria-label="Example commands"></div>
+  </section>
+  <ul id="log" aria-live="polite" aria-label="Results"></ul>
+  <aside id="hint">Audio stays on your device. The first mic tap downloads about 8 MB
+    of browser runtime. This demo shows actions without sending IR.</aside>
+  <details class="spec">
+    <summary>Model data <strong>804.3 KB</strong></summary>
+    <dl>
+      <dt>Speech to text</dt><dd>312.5 KB</dd>
+      <dt>Command language model</dt><dd>364.1 KB</dd>
+      <dt>Packed word list</dt><dd>114.6 KB</dd>
+      <dt>Vocabulary and command tables</dt><dd>13.1 KB</dd>
+    </dl>
+    <p>These sizes exclude runtime code. Speech recognition and command prediction run
+      locally in this browser. Hardware integration is still in progress.</p>
+    <p>
+      Training included processed audio from the
+      <a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a> and
+      <a href="https://arxiv.org/abs/1804.03209">Speech Commands by Pete Warden and Google</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>),
+      mixed with <a href="https://freemusicarchive.org/music/Kevin_MacLeod/Jazz_Sampler/Vibe_Ace">Vibe Ace by Kevin MacLeod</a>
+      (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>).
+    </p>
+  </details>
+</main>
+<script src="wave.js?v=studio1"></script>
+<script src="app.js?v=studio1"></script>
+</body>
+</html>
