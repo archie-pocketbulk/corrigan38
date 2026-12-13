@@ -156,7 +156,7 @@ def evaluate(project: Project, run: Path | None = None, limit: int = 500) -> dic
     run = run or latest_run(project)
     path = run / "eval.json"
     sets = eval_sets(project, limit)
-    version = b"tv-2" if tv.enabled(project.task) else b""
+    version = b"tv-4" + tv.standalone(project.task).encode() if tv.enabled(project.task) else b""
     digest = hashlib.sha256(version + json.dumps(sets).encode()).hexdigest()[:16]
     if not path.exists() or json.loads(path.read_text()).get("sets") != digest:
         write_json(path, {**measure(project, run, sets), "sets": digest})

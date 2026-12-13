@@ -58,3 +58,8 @@ def fake_teacher(monkeypatch):
     monkeypatch.setattr(net, "http", httpx.Client(transport=transport))
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     return calls
+
+
+def pytest_addoption(parser):
+    help = "benchmark models/tv-remote-actions in C and Python on this computer"
+    parser.addoption("--bench", action="store_true", help=help)

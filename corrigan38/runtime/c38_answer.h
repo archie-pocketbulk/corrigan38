@@ -96,6 +96,14 @@ static inline int c38_answer(const char *line, char *answer, int max)
     if (written)
         return written < 0 || written >= max ? -1 : 0;
 #endif
-    return c38__answer(line, answer, max);
+    const int status = c38__answer(line, answer, max);
+#ifdef C38_TV_POWER_WORDS
+    if (!status && max > 0 && !c38__tv_supported(line, answer)) {
+        if (max < 3)
+            return -1;
+        memcpy(answer, "[]", 3);
+    }
+#endif
+    return status;
 }
 #endif

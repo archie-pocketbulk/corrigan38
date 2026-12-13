@@ -26,6 +26,77 @@ static inline int c38__all_words(const char *text, const char *list)
     return 1;
 }
 
+static inline int c38__tv_has_word(const char *text, const char *list)
+{
+    char word[16];
+    size_t n = 0;
+    for (;;) {
+        unsigned char c = (unsigned char)*text++;
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            if (n < sizeof word)
+                word[n++] = (char)c;
+        } else {
+            if (n && n < sizeof word && c38__member(list, word, n))
+                return 1;
+            if (!c)
+                return 0;
+            n = 0;
+        }
+    }
+}
+
+static inline int c38__tv_levels_supported(const char *text, const char *out)
+{
+    int count = 0;
+    for (const char *p = out; (p = strstr(p, "\"action\":\"volume_set\"")); p++)
+        count++;
+    if (!count)
+        return 1;
+    const int spoken = c38__tv_has_word(text, C38_TV_NUMBERS);
+    for (const char *p = out; (p = strstr(p, "\"level\":")); ) {
+        p += 8;
+        size_t n = strspn(p, "0123456789");
+        if (!n || n > 3 || p[n] != '}' || (n > 1 && *p == '0'))
+            return 0;
+        if (n == 3 && memcmp(p, "100", 3))
+            return 0;
+        char number[4] = {0};
+        memcpy(number, p, n);
+        if (!spoken && !c38__tv_has_word(text, number))
+            return 0;
+        count--;
+    }
+    return count == 0;
+}
+
+static inline int c38__tv_supported(const char *text, const char *out)
+{
+    if (*out != '[' || out[strlen(out) - 1] != ']')
+        return 0;
+    if (strstr(out, "\"action\":\"power_off\"") && !c38__tv_has_word(text, C38_TV_POWER_WORDS))
+        if (!c38__tv_has_word(text, "down") || !c38__tv_has_word(text, "power shut"))
+            return 0;
+    if (strstr(out, "\"action\":\"record\"") && !c38__tv_has_word(text, C38_TV_RECORD_WORDS))
+        return 0;
+    if (strstr(out, "\"input\":\"component\"") && !c38__tv_has_word(text, "component"))
+        return 0;
+    const char *first = strstr(out, "\"action\":");
+    if (first && !strstr(first + 1, "\"action\":") && strstr(first, "\"action\":\"switch_input\"")
+        && c38__tv_has_word(text, "on off") && !c38__tv_has_word(text, C38_TV_INPUT_WORDS))
+        return 0;
+    if (strstr(out, "\"action\":\"volume_") && !c38__tv_has_word(text, C38_TV_VOLUME_WORDS))
+        if (!c38__tv_has_word(text, "set") || !strstr(out, "\"action\":\"volume_set\""))
+            return 0;
+    if (strstr(out, "\"action\":\"power_on\"") && !c38__tv_has_word(text, C38_TV_WAKE_WORDS))
+        return 0;
+    if (strstr(out, "\"action\":\"channel_set\"") && !strpbrk(text, "0123456789")
+        && !c38__tv_has_word(text, C38_TV_NUMBERS))
+        return 0;
+    return c38__tv_levels_supported(text, out);
+}
+
 static inline int c38__tv_volume(char *value, char *out, int max)
 {
     if (!strncmp(value, "to ", 3) || !strncmp(value, "at ", 3))
@@ -48,7 +119,7 @@ static inline int c38__tv_volume(char *value, char *out, int max)
     }
     if (level >= 0 && level <= 100)
         return snprintf(out, max, "[{\"action\":\"volume_set\",\"level\":%d}]", level);
-    if (!strcmp(value, "to") || !strcmp(value, "at") || !value[strspn(value, "-+0123456789. ")]
+    if (!strcmp(value, "then") || !strcmp(value, "to") || !strcmp(value, "at") || !value[strspn(value, "-+0123456789. ")]
         || c38__all_words(value, C38_TV_NUMBERS))
         return snprintf(out, max, "[]");
     return 0;
@@ -100,6 +171,34 @@ static inline int c38__invalid_port(const char *line)
     return 0;
 }
 
+static inline const char *c38__tv_relative(char *line)
+{
+    size_t n = strlen(line);
+    int polite = n > 7 && !strcmp(line + n - 7, " please");
+    if (polite)
+        line[n -= 7] = 0;
+    const char *step = NULL;
+    int up = !strncmp(line, "up ", 3);
+    if (up || !strncmp(line, "down ", 5)) {
+        const char *rest = line + (up ? 3 : 5);
+        if (!strcmp(rest, "bit") || !strcmp(rest, "a bit") || !strcmp(rest, "the bit")
+            || !strcmp(rest, "to bit") || !strcmp(rest, up ? "up bit" : "down bit"))
+            step = up ? "up" : "down";
+    }
+    if (n >= 7 && !strcmp(line + n - 5, " loud")) {
+        line[n - 5] = 0;
+        const char *last = strrchr(line, ' ');
+        last = last ? last + 1 : line;
+        if (c38__all_words(line, C38_TV_COMPLAINT) && (!strcmp(last, "too")
+            || (!strcmp(last, "to") && c38__tv_has_word(line, "it"))))
+            step = "down";
+        line[n - 5] = ' ';
+    }
+    if (polite)
+        line[n] = ' ';
+    return step;
+}
+
 static inline int c38__tv_normalized(char *line, char *out, int max)
 {
     size_t n = strlen(line);
@@ -111,9 +210,13 @@ static inline int c38__tv_normalized(char *line, char *out, int max)
         return c38__tv_hdmi(input + port + (input[port] != 0), out, max);
     if (n && !strchr(line, ' '))
         return c38__tv_short(line, n, out, max);
-    if (!strcmp(line, "up a bit") || !strcmp(line, "down a bit"))
+    if (!strcmp(line, "open the") || !strcmp(line, "turn it a") || !strcmp(line, "turn the bit")
+        || !strcmp(line, "turn it out") || !strcmp(line, "can you turn it out"))
+        return snprintf(out, max, "[]");
+    const char *step = c38__tv_relative(line);
+    if (step)
         return snprintf(out, max, "[{\"action\":\"volume_%s\",\"count\":1}]",
-                        line[0] == 'u' ? "up" : "down");
+                        step);
     if (n >= 9 && n <= 39 && !strncmp(line, "search ", 7)
         && !line[7 + strspn(line + 7, "abcdefghijklmnopqrstuvwxyz")]
         && !c38__member("for please now", line + 7, n - 7))

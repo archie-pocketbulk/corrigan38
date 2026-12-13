@@ -138,6 +138,21 @@ def test_the_planner_plans_unless_a_self_hosted_teacher_has_none(monkeypatch, tm
     assert llm.teacher(project, meter, planner=True).model == DEFAULT_TEACHER["model"]
 
 
+def test_a_session_planner_asks_the_agent_through_files(monkeypatch, tmp_path):
+    for name in ("OPENROUTER_API_KEY", "C38_PLANNER_MODEL", "C38_TEACHER_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    project = Project(tmp_path, {"teacher": {**DEFAULT_TEACHER, "planner": "session"}})
+    planner = llm.teacher(project, llm.Meter("test", 1), planner=True)
+    with pytest.raises(SystemExit, match="answer .*md in .*reply.md"):
+        planner.chat("plan", "the task")
+    [prompt] = (tmp_path / "planner").glob("*.md")
+    assert prompt.read_text() == "# System\n\nplan\n\n# User\n\nthe task\n"
+    prompt.with_suffix(".reply.md").write_text('{"areas": []}')
+    assert planner.chat("plan", "the task") == '{"areas": []}'
+    with pytest.raises(SystemExit):
+        planner.chat("plan", "another task")
+
+
 def test_aimed_batches_avoid_the_inputs_their_value_already_has():
     task = {"values": {"intent": ["volume", "power"]}}
     spec = {

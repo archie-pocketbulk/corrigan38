@@ -1,7 +1,4 @@
-"""Train the speech-to-text model (docs/MODEL.md): log-mel frames in, CTC over phonemes out, then
-hear the held-out clips through the lexicon. Every batch gets fresh gain, echo, noise and masks,
-so clean TTS audio sounds more like a room. python -m corrigan38.listen_train --data data.json
---lexicon lexicon.json --parts <folder of part .npz files> --out speech"""
+"""Train log-mel to phoneme CTC with room augmentation. See docs/MODEL.md."""
 
 import argparse
 import json
@@ -18,10 +15,8 @@ from . import speech, speech_metrics, train
 
 LOG_SILENCE = math.log(speech.SILENCE)
 ECHO_FRAMES = 80
-# frames of silence or noise that may come before and after a clip, as around a button press
-LEAD = 100
-# heard once training ends: Piper's held-out speakers, and real speakers never in MSWC train
-HEARD = ("val", "real_test")
+LEAD = 100  # Maximum padding around a button press in frames.
+HEARD = ("val", "real_test")  # Held-out Piper and MSWC speakers.
 
 
 def init_weights(config: dict, device: str) -> dict[str, torch.Tensor]:
@@ -33,8 +28,7 @@ def init_weights(config: dict, device: str) -> dict[str, torch.Tensor]:
 
 
 def levelled(mels: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
-    """speech.levelled for each clip of a batch, from the clip's own frames, spans[row] = (start,
-    end): never the silence or noise batch_of puts around it."""
+    """Level only within each span, excluding the surrounding padding."""
     index = torch.arange(mels.shape[1], device=mels.device)
     outside = (index < spans[:, :1]) | (index >= spans[:, 1:])
     energy = mels.mean(2).masked_fill(outside, -math.inf)
@@ -44,14 +38,22 @@ def levelled(mels: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
     return mels + (speech.LEVEL - loud).view(-1, 1, 1)
 
 
-def forward(weights: dict, config: dict, mels: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
+def encode(weights: dict, config: dict, mels: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
     frames = levelled(mels, spans).reshape(len(mels), -1, speech.STACK * speech.MELS)
     x = train.bit_linear(frames, weights["proj"])
     for layer in range(config["L"]):
         x = train.block(weights, layer, config, x)
+    return train.rms_norm(x, weights["nf"])
+
+
+def project_phones(weights: dict, encoded: torch.Tensor) -> torch.Tensor:
     rows, scale = train.int8_rows(weights["emb"])
     head = train.straight_through(weights["emb"], rows * scale)
-    return train.rms_norm(x, weights["nf"]) @ head.T
+    return encoded @ head.T
+
+
+def forward(weights: dict, config: dict, mels: torch.Tensor, spans: torch.Tensor) -> torch.Tensor:
+    return project_phones(weights, encode(weights, config, mels, spans))
 
 
 def export(weights: dict, config: dict, out: str) -> None:
@@ -83,8 +85,7 @@ def noise_bank() -> torch.Tensor:
 
 
 def batch_of(data: dict, picks: list[int], limit: int, rng, pad: int) -> tuple:
-    """Clips at random offsets in silence, padded to one length, a multiple of STACK frames, with
-    the targets, their lengths and where each clip is."""
+    """Pad randomly offset clips to a multiple of STACK and return targets and spans."""
     clips = [data["clips"][n] for n in picks]
     leads = [int(rng.integers(0, max(0, min(pad, limit - len(c))) + 1)) for c in clips]
     longest = max(len(clip) + lead for clip, lead in zip(clips, leads, strict=True)) + pad
@@ -140,8 +141,7 @@ def add_colour(power: torch.Tensor) -> torch.Tensor:
 
 
 def augment(mels: torch.Tensor, bank: torch.Tensor) -> torch.Tensor:
-    """Gain of +/-15 dB, microphone colour, echo, noise, then SpecAugment: two bands and two
-    spans hidden."""
+    """Apply gain, microphone colour, echo, noise and two masks per axis."""
     B, frames, bands = mels.shape
     gain = 10 ** (3 * torch.rand(B, 1, 1) - 1.5)
     coloured = add_colour(mels.exp() * gain)
@@ -153,13 +153,21 @@ def augment(mels: torch.Tensor, bank: torch.Tensor) -> torch.Tensor:
     return torch.where(hidden, noisy.mean((1, 2), keepdim=True), noisy)
 
 
-def ctc_loss(weights: dict, config: dict, batch: tuple, device: str) -> torch.Tensor:
+def ctc_loss(
+    weights: dict, config: dict, batch: tuple, device: str, *, tail: int | None = None
+) -> torch.Tensor:
     mels, targets, lengths, spans = batch
     logits = forward(weights, config, mels.to(device), spans.to(device))
+    return alignment_loss(logits, targets, lengths, spans, tail)
+
+
+def alignment_loss(logits, targets, lengths, spans, tail) -> torch.Tensor:
     log_probs = logits.float().log_softmax(-1).transpose(0, 1)
     # MPS has no CTC loss; the CPU computes it and the gradient flows back
-    log_probs = log_probs.cpu() if device == "mps" else log_probs
-    steps = torch.full((len(mels),), len(log_probs), dtype=torch.long)
+    log_probs = log_probs.cpu() if logits.device.type == "mps" else log_probs
+    steps = torch.full((len(spans),), len(log_probs), dtype=torch.long)
+    if tail is not None:
+        steps = ((spans[:, 1] + tail) // speech.STACK).clamp(max=len(log_probs))
     on = log_probs.device
     return F.ctc_loss(log_probs, targets.to(on), steps.to(on), lengths.to(on), zero_infinity=True)
 

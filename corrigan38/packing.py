@@ -107,7 +107,8 @@ def board_files(folder: Path, out: Path, text: dict, pieces: list[str], table_by
 | Proposed 16-bit mel buffer for {frames} frames | {features:,} |
 | Remaining from project RAM budget before other buffers | {remaining:,} |
 
-**{status}** assuming sequential inference and a shared workspace. Only the text sketch
-is wired up. Budget for the beam, FFT, DMA, task stacks, code and drivers before flashing.
-See docs/MODEL.md for the C interface and limits.
+**{status}** assuming sequential inference and a shared workspace. `corrigan38/speech.h`
+holds both assets for `c38_hear.h`, whose front end and search take about 46 KB more RAM.
+Budget for DMA, task stacks, code and drivers before flashing. See docs/MODEL.md for the C
+interface and limits.
 """

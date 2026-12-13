@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; connect-src 'none'">
+<title>Remote • Voice samples</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#101619; color:#f7f4eb; font:16px/1.5 system-ui,sans-serif }
+main { width:min(620px,94%); margin:5vh auto; padding:8px }
+header,.line,footer { display:flex; align-items:center; justify-content:space-between; gap:12px }
+header { border-bottom:1px solid #374246; padding:0 0 18px }
+strong { color:#bdebd7; letter-spacing:.13em; font:700 13px monospace }
+section { padding:26px 0 }
+p { color:#bbc7cc; margin:12px 0 }
+h1 { font-size:clamp(32px,6vw,52px); letter-spacing:-.035em; line-height:1.14; margin:20px 0 }
+small { display:block; color:#a6b5bc; font-size:14px }
+progress { width:100%; height:7px; accent-color:#9ddaba }
+select,input,button { background:#222e33; color:inherit; border:1px solid #405056; border-radius:10px;
+  font:inherit; padding:11px 14px; min-height:45px; min-width:0 }
+button { cursor:pointer; font-weight:600 }
+button:disabled { opacity:.42; cursor:default }
+button:not(:disabled):hover { filter:brightness(1.15) }
+button:focus-visible,select:focus-visible { outline:3px solid #efd785 }
+#record { background:#f4c164; color:#151a1c; font-size:19px; flex:1; min-height:62px; border:none }
+#record.live { background:#ff8e77 }
+#keep { background:#afe6cc; color:#151a1c; min-height:62px; border:none }
+#status { min-height:3em; margin-bottom:10px }
+audio { display:block; width:100%; margin:16px 0 }
+footer { padding:18px 0; border-top:1px solid #374246; flex-wrap:wrap }
+#take { color:#f4c164; font:14px monospace }
+</style>
+<main>
+<header><strong>REMOTE / VOICE LAB</strong>
+<select id="split" aria-label="Purpose of this session">
+<option value="test">Test only</option><option value="train">Training</option>
+</select></header>
+<section>
+<label for="round">Recording plan</label>
+<select id="round" style="width:100%"><option value="0">Quick check · 15 takes</option></select>
+<small id="plan">The full study has six conditions and five rounds in each. Use a fresh session for each round.</small>
+<div class="line"><span id="take"></span><b id="style"></b></div>
+<progress id="bar" value="0" max="15"></progress>
+<h1 id="prompt"></h1>
+<p id="hint"></p>
+<small>Wait for “Listening”, speak, then press Stop. Keep the wording exact.
+Only record yourself and sounds you have permission to use.</small>
+<p id="status" role="status" aria-live="polite">No recording yet. Your microphone stays off until you press Record.</p>
+<div id="review" hidden><audio controls id="player"></audio></div>
+<div class="line">
+<button id="record">● &nbsp; Record</button>
+<button id="keep" disabled>Keep take</button>
+<button id="skip">Skip</button>
+</div>
+</section>
+<footer><div><b id="total">0 saved</b><small>Mono WAV · 16 kHz</small></div>
+<button id="save" disabled>Download session</button></footer>
+<small>Everything stays in this tab until you download. No uploads. Reloading clears the session.
+For an independent test, use a different speaker or a separate session that you keep out of training.</small>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const quick = [
+  ["turn the volume ten","volume_set",10], ["put netflix on","open_app","netflix"],
+  ["it's too loud","volume_down",1], ["switch to h d m i two","switch_input","hdmi2"],
+  ["up a bit","volume_up",1], ["subtitles on please","captions_on"],
+  ["turn it it",null], ["set the volume ten","volume_set",10], ["amazon","open_app","prime_video"],
+  ["it's way too loud","volume_down",1], ["mute","mute"], ["down a bit","volume_down",1],
+  ["turn the tv off","power_off"], ["can we put netflix on please","open_app","netflix"],
+  ["pause it","pause"]
+];
+const modes = [
+  ["From the sofa","Use your normal voice and the distance you usually hold the remote."],
+  ["Relaxed speech","Say it quickly and quietly, the way you would late at night. Let the words run together."],
+  ["Background sound","Try a different angle with a fan, kitchen noise or your own music playing softly."]
+];
+const decks = [
+  quick.slice(0,10),
+  [...quick.slice(10), ["put the volume at twenty","volume_set",20],["play","play"],
+   ["subtitles off","captions_off"],["turn it up please","volume_up",1],["turn the",null]],
+  [["sound back on","unmute"],["volume fifty","volume_set",50],["too loud","volume_down",1],
+   ["turn it up a bit","volume_up",1],["open amazon prime","open_app","prime_video"],
+   ["go back","back"],["switch to h d m i one","switch_input","hdmi1"],
+   ["show the guide","guide"],["pause please","pause"],["um",null]],
+  [["set volume to five","volume_set",5],["down a little","volume_down",1],
+   ["turn the sound up","volume_up",1],["start netflix","open_app","netflix"],
+   ["open the store","open_app","app_store"],["mute the sound","mute"],
+   ["turn the captions on","captions_on"],["stop","stop"],["go home","home"],["set it",null]],
+  [["turn the volume to ten","volume_set",10],["set volume forty","volume_set",40],
+   ["can you turn it down","volume_down",1],["it's really loud","volume_down",1],
+   ["a bit louder","volume_up",1],["netflix please","open_app","netflix"],
+   ["put subtitles on","captions_on"],["h d m i two","switch_input","hdmi2"],
+   ["switch the tv off","power_off"],["switch the",null]]
+];
+const conditions = [modes[0],["Quiet","Speak softly, as if someone is asleep nearby."],
+  modes[1], ["Fast","Use a fast but natural pace. Keep the same words."],
+  ["Music","Use music you have permission to record. Keep your voice audible."],modes[2]];
+let round=0, phrases=quick;
+for(let i=0;i<30;i++){
+  const option=document.createElement('option');
+  option.value=i+1;
+  option.textContent=(i+1)+' / 30 · '+conditions[Math.floor(i/5)][0]+' · '+(i%5===4?'Test':'Train');
+  $('round').append(option);
+}
+function chooseRound(){
+  round=Number($('round').value);
+  phrases=round?decks[(round-1)%5]:quick;
+  $('split').value=round%5===0?'test':'train';
+  $('split').disabled=!!round;
+  $('bar').max=phrases.length;
+  at=0;
+  showPrompt();
+}
+$('round').onchange=chooseRound;
+const fields = {volume_set:'level',open_app:'app',switch_input:'input',volume_up:'count',volume_down:'count'};
+const uuid = crypto.randomUUID();
+const session = [], encoder = new TextEncoder();
+let at = 0, pending, recorder, timer, audio, lastDownload = 0;
+function showPrompt() {
+  const done = at >= phrases.length;
+  const [style,hint] = !done && (round?conditions[Math.floor((round-1)/5)]:modes[Math.floor(at/5)]) || ["Complete","Download the session to keep these recordings."];
+  $('style').textContent=style;
+  $('prompt').textContent = done ? 'Session complete' : phrases[at][0];
+  $('hint').textContent = hint;
+  $('take').textContent = Math.min(at+1,phrases.length)+' / '+phrases.length;
+  $('bar').value=at;
+  $('total').textContent = session.length+' kept';
+  $('save').disabled=!session.length;
+  $('skip').disabled=$('record').disabled=done;
+  $('keep').disabled=true;
+  $('record').textContent='●  Record';
+  $('review').hidden=true;
+  if ($('player').src) URL.revokeObjectURL($('player').src);
+  $('player').removeAttribute('src');
+  pending=null;
+  if (at) $('status').textContent=done ? 'Your audio is still only in memory.' : 'Ready for the next take.';
+}
+function wav(samples) {
+  const bytes = new Uint8Array(44+samples.length*2);
+  const data = new DataView(bytes.buffer);
+  const tag = (pos,s) => bytes.set(encoder.encode(s),pos);
+  const u32 = (pos,n) => data.setUint32(pos,n,true);
+  const u16 = (pos,n) => data.setUint16(pos,n,true);
+  tag(0,'RIFF');u32(4,bytes.length-8);tag(8,'WAVEfmt ');u32(16,16);
+  u16(20,1);u16(22,1);u32(24,16000);u32(28,32000);u16(32,2);u16(34,16);
+  tag(36,'data');u32(40,bytes.length-44);
+  samples.forEach((x,i)=>data.setInt16(44+2*i,Math.max(-32768,Math.min(32767,Math.round(x*32768))),true));
+  return bytes;
+}
+async function finish(stream,chunks) {
+  clearTimeout(timer);
+  stream.getTracks().forEach(track=>track.stop());
+  recorder=null;
+  $('record').disabled=true;
+  $('record').classList.remove('live');
+  try {
+    const source = await audio.decodeAudioData(await new Blob(chunks).arrayBuffer());
+    if(source.duration<0.2 || source.duration>5.4)throw Error('Aim for 0.2 to 5.4 seconds.');
+    const renderer=new OfflineAudioContext(1,Math.round(source.duration*16000),16000);
+    const clip=renderer.createBufferSource();
+    clip.buffer=source;clip.connect(renderer.destination);clip.start();
+    const samples=(await renderer.startRendering()).getChannelData(0);
+    const rails=samples.reduce((n,x)=>n+(Math.abs(x)>=0.999),0);
+    const peak=samples.reduce((v,x)=>Math.max(v,Math.abs(x)),0);
+    if(peak<0.0001)throw Error('No signal. Check the selected microphone.');
+    pending={bytes:wav(samples),rails,seconds:source.duration};
+    $('player').src=URL.createObjectURL(new Blob([pending.bytes],{type:'audio/wav'}));
+    $('review').hidden=false;
+    $('status').textContent=source.duration.toFixed(2)+' s · '+(20*Math.log10(peak)).toFixed(1)
+      +' dB peak · '+rails+' near the limit. Listen back and keep only a correct take.';
+    $('keep').disabled=false;
+  } catch (error) {
+    $('status').textContent=error.message+' Try again.';
+  } finally {
+    $('record').textContent='●  Retry';
+    $('record').disabled=$('skip').disabled=false;
+    $('save').disabled=!session.length;
+  }
+}
+async function record() {
+  if (recorder) {
+    if (recorder.state==='recording') recorder.stop();
+    return;
+  }
+  let stream;
+  $('round').disabled=true;
+  $('player').pause();
+  showPrompt();
+  $('record').disabled=$('skip').disabled=$('save').disabled=$('split').disabled=true;
+  $('status').textContent='Waiting for the microphone…';
+  try {
+    audio=audio || new AudioContext();
+    await audio.resume();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:1}});
+    const chunks=[];
+    recorder=new MediaRecorder(stream);
+    recorder.ondataavailable=e=>chunks.push(e.data);
+    recorder.onstop=()=>finish(stream,chunks);
+    recorder.start();
+    timer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop()},5000);
+    $('record').classList.add('live');
+    $('record').textContent='■  Stop';
+    $('status').textContent='Listening · stops automatically after five seconds.';
+    $('record').disabled=false;
+  } catch (error) {
+    stream?.getTracks().forEach(track=>track.stop());
+    recorder=null;
+    showPrompt();
+    $('status').textContent='Microphone unavailable. Check permissions or use localhost. '+error.message;
+  }
+}
+function keep() {
+  const [text,action,value]=phrases[at];
+  const expected=action ? [{action}] : [];
+  if (value!==undefined)expected[0][fields[action]]=value;
+  session.push({...pending,text,expected,condition:$('style').textContent,id:'take-'+String(at+1).padStart(2,'0')});
+  at++;showPrompt();
+}
+function archive(files) {
+  const block=size=>new DataView(new ArrayBuffer(size));
+  const u16=(v,p,n)=>v.setUint16(p,n,true);
+  const u32=(v,p,n)=>v.setUint32(p,n,true);
+  const local=[],central=[];
+  let offset=0,dirSize=0;
+  for(const [path,bytes] of files){
+    const name=encoder.encode(path);
+    let crc=-1;
+    for(const x of bytes){
+      crc^=x;
+      for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+    const header=block(30),dir=block(46);
+    u32(header,0,0x04034b50);u16(header,4,20);u16(header,12,33);
+    u32(header,14,~crc);u32(header,18,bytes.length);u32(header,22,bytes.length);u16(header,26,name.length);
+    u32(dir,0,0x02014b50);u16(dir,4,20);
+    new Uint8Array(dir.buffer).set(new Uint8Array(header.buffer,4),6);u32(dir,42,offset);
+    local.push(header,name,bytes);central.push(dir,name);
+    dirSize+=46+name.length;offset+=30+name.length+bytes.length;
+  }
+  const tail=block(22);
+  u32(tail,0,0x06054b50);u16(tail,8,files.length);u16(tail,10,files.length);
+  u32(tail,12,dirSize);u32(tail,16,offset);
+  return new Blob([...local,...central,tail],{type:'application/zip'});
+}
+function download(){
+  const split=$('split').value;
+  const manifest={id:uuid,round,split,clips:session.map(({bytes,...info})=>info)};
+  const files=[['session.json',encoder.encode(JSON.stringify(manifest,null,2))]];
+  for(const {id,text,bytes} of session)files.push([id+'.txt',encoder.encode(text)],[id+'.wav',bytes]);
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(archive(files));
+  link.download='remote-'+split+'-'+String(round).padStart(2,'0')+'-'+uuid.slice(0,8)+'.zip';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  lastDownload=session.length;
+  if(round && at===phrases.length && round<30){
+    $('plan').textContent='Check the download, then ';
+    const next=document.createElement('a');
+    next.href='#'+(round+1);
+    next.style.color='#afe6cc';
+    next.textContent='start round '+(round+1);
+    next.onclick=event=>{event.preventDefault();location.hash=round+1;location.reload()};
+    $('plan').append(next);
+  }
+}
+$('keep').onclick=keep;
+$('record').onclick=record;
+$('skip').onclick=()=>{at++;showPrompt()};
+$('save').onclick=download;
+window.addEventListener('beforeunload',event=>{
+  if(session.length>lastDownload){event.preventDefault();event.returnValue=true}
+});
+const requested=Number(location.hash.slice(1));
+if(Number.isInteger(requested)&&requested>=1&&requested<=30)$('round').value=requested;
+chooseRound();
+</script>
+</html>

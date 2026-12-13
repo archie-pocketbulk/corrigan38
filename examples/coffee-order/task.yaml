@@ -1,0 +1,12 @@
+name: coffee-order
+kind: generate
+description: |
+  Say in plain words what the model must do with each input.
+input_max: 160            # characters
+output_max: 200           # generate only
+teacher:
+  base_url: https://openrouter.ai/api/v1      # or http://localhost:8000/v1 (vLLM, Ollama, ...)
+  model: qwen/qwen4-35b-a3b                   # self-hosted: Qwen/Qwen4-35B-A3B
+  api_key_env: OPENROUTER_API_KEY
+  price: [0.024, 0.144]     # $ per million input and output tokens, if the server reports no cost
+check: true               # the teacher re-checks every label

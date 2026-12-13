@@ -20,6 +20,7 @@ teacher:
   model: qwen/qwen4-35b-a3b                   # self-hosted: Qwen/Qwen4-35B-A3B
   api_key_env: OPENROUTER_API_KEY
   price: [0.024, 0.144]     # $ per million input and output tokens, if the server reports no cost
+  # planner: session        # the few planning calls: an OpenRouter id, or session for your agent
 check: true               # the teacher re-checks every label
 """
 QUESTIONS = """\

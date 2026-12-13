@@ -116,7 +116,8 @@ Use trusted assets from the same export, memory mapped or embedded in flash. Kee
 source for training and the Python decoder. The C code uses little-endian model data.
 
 * Include `c38_speech.h`. Call `c38_speech_init(&m, bin, bytes, workspace, capacity)` with
-  at least `c38_workspace_bytes(bin)` bytes. This model needs max(d, ffn) of at least 160
+  `c38_workspace_bytes(bin)` bytes. A smaller workspace holds fewer steps, so `m.T` drops
+  and the model hears shorter clips. This model needs max(d, ffn) of at least 160
   for the projection. A nonzero result indicates failure. For each group of four levelled
   log-mel frames, pass 160 floats to `c38_speech_step(&m, frames, pos)`. Start at position
   zero for each clip and increment by one. Consume the V logits before the next call.
@@ -130,9 +131,21 @@ source for training and the Python decoder. The C code uses little-endian model 
   `c38_workspace` for sharing. Size to the larger workspace, use a separate speech
   model struct and run the two phases sequentially. The next phase destroys the prior KV cache.
   The default allocation remains text only. Both headers use caller-owned storage.
-* Firmware still needs the microphone, front end, CTC search, number and NATO conversion,
-  button handling and IR driver. See [the measured scope](../FINDINGS_LOG.md) for the
-  memory budget and host parity results. Measure the linked application on the target board.
+* Or include `c38_hear.h`, which does all of the above from 16 kHz 16-bit samples, as
+  `speech.hear` does. `c38_mel.h` is the front end and `c38_beam.h` the CTC search. Call
+  `c38_hear_init(&h, speech, bytes, lexicon, size, workspace, capacity)` once, then
+  `c38_hear(&h, samples, count, text, max)`. It returns 0, −1 for a clip longer than the
+  workspace lets the model hear or a full `text`, and −2 when the search holds more than
+  1,536 candidates or 24 words. It reads the clip twice, once to level it and once to hear
+  it, so it keeps no features. A `c38_hearing` takes about 46 KB beside the workspace.
+  Export writes both assets into `speech.h` in the sketch, with `C38_SPEECH_WS_BYTES`.
+* `c38_bench.h` times one clip through the front end, `c38_hear` and `c38_answer`, and prints
+  the `BENCH` line `corrigan38.bench` reads. `c38_hear` runs the front end twice, so the
+  speech model and the search take its time less two front-end passes. `bench.c` runs it on
+  a computer and `examples/tv-remote/board.ino` on the board.
+* Firmware still needs the microphone and IR driver. See
+  [the measured scope](../FINDINGS_LOG.md) for the memory budget and host parity results.
+  Measure the linked application on the target board.
 
 #### C3L1 layout
 

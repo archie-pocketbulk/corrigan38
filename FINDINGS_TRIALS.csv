@@ -1,0 +1,379 @@
+trial,step,set,clips,settings,exact,empty,errors,wer,typed_same,typed_nonempty_match,typed_wrong_nonempty,host_seconds
+level,144750,clips,17,original,3,,39,0.84783,4,,3,0.649
+level,144750,clips,17,l-1.0,0,,41,0.8913,1,,2,0.668
+level,144750,clips,17,l1.5,1,,42,0.91304,2,,7,0.641
+level,144750,clips,17,l2.5,0,,43,0.93478,1,,1,0.645
+level,144750,clips,17,l3.5,0,,44,0.95652,0,,2,0.707
+level,144750,clips,17,stretch0.8,3,,33,0.71739,6,,2,0.759
+level,144750,clips,17,speed0.8,0,,46,1.0,1,,6,0.782
+level,144750,clips,17,stretch1.2,3,,39,0.84783,5,,4,0.588
+level,144750,clips,17,speed1.2,4,,37,0.80435,5,,3,0.563
+level,144750,clips,17,dynamic0.65,4,,39,0.84783,5,,5,0.67
+level,144750,clips,17,dynamic0.85,2,,40,0.86957,4,,3,0.652
+level,144750,clips,17,dynamic1.15,3,,36,0.78261,4,,3,0.625
+level,144750,clips,17,tilt1.5,3,,36,0.78261,5,,2,0.648
+level,144750,clips,17,tilt-1.5,2,,38,0.82609,4,,3,0.645
+level,144750,clips,17,floor7,2,,35,0.76087,4,,5,0.691
+level,144750,clips,17,floor11,2,,40,0.86957,5,,5,0.641
+level,110000,clips,17,original,4,,37,0.80435,7,,3,0.672
+level,110000,clips,17,l-1.0,0,,44,0.95652,1,,4,0.666
+level,110000,clips,17,l1.5,2,,34,0.73913,5,,4,0.696
+level,110000,clips,17,l2.5,0,,42,0.91304,2,,1,0.702
+level,110000,clips,17,l3.5,0,,45,0.97826,1,,1,0.681
+level,110000,clips,17,stretch0.8,3,,28,0.6087,8,,3,0.832
+level,110000,clips,17,speed0.8,0,,45,0.97826,1,,6,0.843
+level,110000,clips,17,stretch1.2,4,,36,0.78261,6,,3,0.564
+level,110000,clips,17,speed1.2,3,,37,0.80435,4,,4,0.595
+level,110000,clips,17,dynamic0.65,2,,39,0.84783,5,,3,0.698
+level,110000,clips,17,dynamic0.85,4,,35,0.76087,7,,3,0.663
+level,110000,clips,17,dynamic1.15,4,,36,0.78261,8,,4,0.67
+level,110000,clips,17,tilt1.5,4,,35,0.76087,8,,3,0.677
+level,110000,clips,17,tilt-1.5,4,,36,0.78261,7,,5,0.666
+level,110000,clips,17,floor7,3,,37,0.80435,5,,7,0.7
+level,110000,clips,17,floor11,2,,40,0.86957,5,,3,0.684
+features,144750,clips,17,base blank=0,,,39,0.84783,4,,3,0.672
+features,144750,clips,17,base blank=1,,,33,0.71739,6,,3,
+features,144750,clips,17,warp0.91 blank=0,,,39,0.84783,4,,5,0.622
+features,144750,clips,17,warp0.91 blank=1,,,36,0.78261,5,,6,
+features,144750,clips,17,warp1.09 blank=0,,,41,0.8913,3,,4,0.642
+features,144750,clips,17,warp1.09 blank=1,,,39,0.84783,3,,7,
+features,144750,clips,17,warp1.18 blank=0,,,44,0.95652,2,,6,0.656
+features,144750,clips,17,warp1.18 blank=1,,,46,1.0,1,,5,
+features,144750,clips,17,echo2 blank=0,,,40,0.86957,3,,4,0.652
+features,144750,clips,17,echo2 blank=1,,,35,0.76087,6,,5,
+features,144750,clips,17,echo5 blank=0,,,42,0.91304,2,,3,0.634
+features,144750,clips,17,echo5 blank=1,,,37,0.80435,3,,5,
+features,144750,clips,17,skip1 blank=0,,,37,0.80435,5,,2,0.645
+features,144750,clips,17,skip1 blank=1,,,37,0.80435,5,,2,
+features,144750,clips,17,skip2 blank=0,,,35,0.76087,5,,1,0.628
+features,144750,clips,17,skip2 blank=1,,,34,0.73913,6,,3,
+features,144750,clips,17,skip3 blank=0,,,33,0.71739,5,,2,0.692
+features,144750,clips,17,skip3 blank=1,,,33,0.71739,5,,4,
+features,144750,clips,17,agc0.35 blank=0,,,38,0.82609,5,,5,0.643
+features,144750,clips,17,agc0.35 blank=1,,,34,0.73913,6,,3,
+features,144750,clips,17,agc0.65 blank=0,,,38,0.82609,3,,7,0.686
+features,144750,clips,17,agc0.65 blank=1,,,32,0.69565,5,,6,
+features,144750,clips,17,slow0.9 blank=0,,,37,0.80435,5,,2,0.707
+features,144750,clips,17,slow0.9 blank=1,,,41,0.8913,4,,3,
+features,144750,clips,17,slow0.8 blank=0,,,33,0.71739,6,,2,0.777
+features,144750,clips,17,slow0.8 blank=1,,,32,0.69565,6,,4,
+features,144750,clips,17,slow0.7 blank=0,,,33,0.71739,5,,5,0.882
+features,144750,clips,17,slow0.7 blank=1,,,36,0.78261,7,,4,
+features,144750,clips,17,highpass3 blank=0,,,37,0.80435,4,,3,0.65
+features,144750,clips,17,highpass3 blank=1,,,35,0.76087,5,,5,
+features,144750,clips,17,highpass6 blank=0,,,42,0.91304,2,,4,0.642
+features,144750,clips,17,highpass6 blank=1,,,34,0.73913,5,,4,
+features,110000,clips,17,base blank=0,,,37,0.80435,7,,3,0.665
+features,110000,clips,17,base blank=1,,,34,0.73913,9,,2,
+features,110000,clips,17,warp0.91 blank=0,,,35,0.76087,7,,4,0.668
+features,110000,clips,17,warp0.91 blank=1,,,34,0.73913,9,,3,
+features,110000,clips,17,warp1.09 blank=0,,,44,0.95652,3,,6,0.673
+features,110000,clips,17,warp1.09 blank=1,,,36,0.78261,5,,4,
+features,110000,clips,17,warp1.18 blank=0,,,44,0.95652,1,,6,0.697
+features,110000,clips,17,warp1.18 blank=1,,,47,1.02174,1,,7,
+features,110000,clips,17,echo2 blank=0,,,35,0.76087,8,,3,0.664
+features,110000,clips,17,echo2 blank=1,,,34,0.73913,9,,3,
+features,110000,clips,17,echo5 blank=0,,,41,0.8913,5,,5,0.69
+features,110000,clips,17,echo5 blank=1,,,40,0.86957,6,,4,
+features,110000,clips,17,skip1 blank=0,,,39,0.84783,6,,4,0.7
+features,110000,clips,17,skip1 blank=1,,,36,0.78261,9,,3,
+features,110000,clips,17,skip2 blank=0,,,35,0.76087,7,,2,0.672
+features,110000,clips,17,skip2 blank=1,,,40,0.86957,6,,3,
+features,110000,clips,17,skip3 blank=0,,,28,0.6087,8,,2,0.68
+features,110000,clips,17,skip3 blank=1,,,35,0.76087,7,,3,
+features,110000,clips,17,agc0.35 blank=0,,,32,0.69565,7,,4,0.714
+features,110000,clips,17,agc0.35 blank=1,,,34,0.73913,9,,4,
+features,110000,clips,17,agc0.65 blank=0,,,36,0.78261,5,,5,0.73
+features,110000,clips,17,agc0.65 blank=1,,,36,0.78261,6,,4,
+features,110000,clips,17,slow0.9 blank=0,,,30,0.65217,8,,3,0.799
+features,110000,clips,17,slow0.9 blank=1,,,36,0.78261,8,,2,
+features,110000,clips,17,slow0.8 blank=0,,,28,0.6087,8,,3,0.803
+features,110000,clips,17,slow0.8 blank=1,,,31,0.67391,9,,3,
+features,110000,clips,17,slow0.7 blank=0,,,30,0.65217,9,,4,0.896
+features,110000,clips,17,slow0.7 blank=1,,,31,0.67391,8,,4,
+features,110000,clips,17,highpass3 blank=0,,,34,0.73913,8,,4,0.67
+features,110000,clips,17,highpass3 blank=1,,,38,0.82609,8,,2,
+features,110000,clips,17,highpass6 blank=0,,,37,0.80435,5,,5,0.686
+features,110000,clips,17,highpass6 blank=1,,,38,0.82609,7,,3,
+features,140500,clips,17,base blank=0,,,30,0.65217,8,,2,0.644
+features,140500,clips,17,base blank=1,,,28,0.6087,7,,4,
+features,140500,clips,17,warp0.91 blank=0,,,36,0.78261,7,,3,0.657
+features,140500,clips,17,warp0.91 blank=1,,,34,0.73913,7,,4,
+features,140500,clips,17,warp1.09 blank=0,,,36,0.78261,4,,5,0.673
+features,140500,clips,17,warp1.09 blank=1,,,40,0.86957,4,,4,
+features,140500,clips,17,warp1.18 blank=0,,,45,0.97826,1,,5,0.69
+features,140500,clips,17,warp1.18 blank=1,,,44,0.95652,1,,4,
+features,140500,clips,17,echo2 blank=0,,,31,0.67391,7,,4,0.833
+features,140500,clips,17,echo2 blank=1,,,29,0.63043,7,,4,
+features,140500,clips,17,echo5 blank=0,,,37,0.80435,5,,5,0.696
+features,140500,clips,17,echo5 blank=1,,,34,0.73913,7,,6,
+features,140500,clips,17,skip1 blank=0,,,39,0.84783,5,,4,0.708
+features,140500,clips,17,skip1 blank=1,,,39,0.84783,5,,6,
+features,140500,clips,17,skip2 blank=0,,,32,0.69565,7,,3,0.689
+features,140500,clips,17,skip2 blank=1,,,33,0.71739,8,,3,
+features,140500,clips,17,skip3 blank=0,,,31,0.67391,8,,1,0.698
+features,140500,clips,17,skip3 blank=1,,,31,0.67391,8,,4,
+features,140500,clips,17,agc0.35 blank=0,,,29,0.63043,9,,2,0.743
+features,140500,clips,17,agc0.35 blank=1,,,30,0.65217,7,,3,
+features,140500,clips,17,agc0.65 blank=0,,,32,0.69565,6,,3,0.728
+features,140500,clips,17,agc0.65 blank=1,,,39,0.84783,3,,5,
+features,140500,clips,17,slow0.9 blank=0,,,33,0.71739,8,,1,0.72
+features,140500,clips,17,slow0.9 blank=1,,,31,0.67391,8,,2,
+features,140500,clips,17,slow0.8 blank=0,,,28,0.6087,8,,2,0.822
+features,140500,clips,17,slow0.8 blank=1,,,30,0.65217,7,,2,
+features,140500,clips,17,slow0.7 blank=0,,,34,0.73913,6,,3,0.902
+features,140500,clips,17,slow0.7 blank=1,,,30,0.65217,8,,5,
+features,140500,clips,17,highpass3 blank=0,,,32,0.69565,7,,4,0.714
+features,140500,clips,17,highpass3 blank=1,,,36,0.78261,5,,5,
+features,140500,clips,17,highpass6 blank=0,,,35,0.76087,6,,5,0.671
+features,140500,clips,17,highpass6 blank=1,,,31,0.67391,7,,6,
+weights,144750,real_val,500,blank=0 single=0.5,198,11,303,0.606,,,,2.187
+weights,144750,real_val,500,blank=0.5 single=0.5,216,4,287,0.574,,,,2.379
+weights,144750,real_val,500,blank=1 single=0.5,225,2,278,0.556,,,,2.661
+weights,144750,real_val,500,blank=1.5 single=0.5,227,0,276,0.552,,,,2.747
+weights,144750,real_val,500,blank=0 single=0,217,11,283,0.566,,,,2.171
+weights,144750,real_val,500,blank=0 single=0.25,204,11,296,0.592,,,,2.204
+weights,144750,real_val,500,blank=0.5 single=0.25,225,4,277,0.554,,,,2.561
+weights,144750,real_val,500,blank=1 single=0.25,232,2,270,0.54,,,,2.754
+weights,144750,piper,233,blank=0 single=0.5,102,0,348,0.14942,,,,5.89
+weights,144750,piper,233,blank=0.5 single=0.5,107,0,305,0.13096,,,,5.699
+weights,144750,piper,233,blank=1 single=0.5,109,0,303,0.1301,,,,5.637
+weights,144750,piper,233,blank=1.5 single=0.5,113,0,287,0.12323,,,,5.958
+weights,144750,piper,233,blank=0 single=0,102,0,348,0.14942,,,,5.088
+weights,144750,piper,233,blank=0 single=0.25,102,0,348,0.14942,,,,5.699
+weights,144750,piper,233,blank=0.5 single=0.25,107,0,305,0.13096,,,,5.51
+weights,144750,piper,233,blank=1 single=0.25,109,0,303,0.1301,,,,5.448
+prior,144750,clips,17,blank=0 single=0,2,2,,,,2,4,
+prior,144750,clips,17,blank=0 single=0.125,2,2,,,,2,3,
+prior,144750,clips,17,blank=0 single=0.25,3,2,,,,3,3,
+prior,144750,clips,17,blank=1 single=0,3,0,,,,5,2,
+prior,144750,clips,17,blank=1 single=0.125,3,0,,,,5,2,
+prior,144750,clips,17,blank=1 single=0.25,3,0,,,,5,2,
+prior,144750,clips,17,blank=1.5 single=0,2,0,,,,4,3,
+prior,144750,clips,17,blank=1.5 single=0.125,2,0,,,,4,2,
+prior,144750,clips,17,blank=1.5 single=0.25,2,0,,,,4,2,
+prior,144750,clips,17,blank=2 single=0,2,0,,,,4,4,
+prior,144750,clips,17,blank=2 single=0.125,2,0,,,,4,3,
+prior,144750,clips,17,blank=2 single=0.25,2,0,,,,4,5,
+prior,144750,real_val,500,blank=0 single=0,217,11,,,,73,91,
+prior,144750,real_val,500,blank=0 single=0.125,210,11,,,,72,98,
+prior,144750,real_val,500,blank=0 single=0.25,204,11,,,,70,100,
+prior,144750,real_val,500,blank=1 single=0,244,2,,,,82,85,
+prior,144750,real_val,500,blank=1 single=0.125,242,2,,,,81,92,
+prior,144750,real_val,500,blank=1 single=0.25,232,2,,,,78,93,
+prior,144750,real_val,500,blank=1.5 single=0,244,0,,,,80,90,
+prior,144750,real_val,500,blank=1.5 single=0.125,248,0,,,,84,96,
+prior,144750,real_val,500,blank=1.5 single=0.25,242,0,,,,81,96,
+prior,144750,real_val,500,blank=2 single=0,236,0,,,,79,91,
+prior,144750,real_val,500,blank=2 single=0.125,238,0,,,,81,100,
+prior,144750,real_val,500,blank=2 single=0.25,233,0,,,,81,108,
+prior,110000,clips,17,blank=0 single=0,4,2,,,,6,3,
+prior,110000,clips,17,blank=0 single=0.125,4,2,,,,6,3,
+prior,110000,clips,17,blank=0 single=0.25,4,2,,,,6,3,
+prior,110000,clips,17,blank=1 single=0,5,1,,,,8,2,
+prior,110000,clips,17,blank=1 single=0.125,5,1,,,,8,2,
+prior,110000,clips,17,blank=1 single=0.25,5,1,,,,8,2,
+prior,110000,clips,17,blank=1.5 single=0,4,0,,,,7,2,
+prior,110000,clips,17,blank=1.5 single=0.125,4,0,,,,7,2,
+prior,110000,clips,17,blank=1.5 single=0.25,4,0,,,,7,2,
+prior,110000,clips,17,blank=2 single=0,5,0,,,,7,5,
+prior,110000,clips,17,blank=2 single=0.125,5,0,,,,7,5,
+prior,110000,clips,17,blank=2 single=0.25,5,0,,,,7,5,
+prior,110000,real_val,500,blank=0 single=0,216,13,,,,76,86,
+prior,110000,real_val,500,blank=0 single=0.125,218,13,,,,78,90,
+prior,110000,real_val,500,blank=0 single=0.25,214,13,,,,77,99,
+prior,110000,real_val,500,blank=1 single=0,232,0,,,,71,106,
+prior,110000,real_val,500,blank=1 single=0.125,235,0,,,,78,106,
+prior,110000,real_val,500,blank=1 single=0.25,230,0,,,,79,107,
+prior,110000,real_val,500,blank=1.5 single=0,236,0,,,,78,110,
+prior,110000,real_val,500,blank=1.5 single=0.125,234,0,,,,79,116,
+prior,110000,real_val,500,blank=1.5 single=0.25,232,0,,,,80,119,
+prior,110000,real_val,500,blank=2 single=0,232,0,,,,77,111,
+prior,110000,real_val,500,blank=2 single=0.125,231,0,,,,78,118,
+prior,110000,real_val,500,blank=2 single=0.25,233,0,,,,81,124,
+rejection,144750,real_val,500,blank=1 single=0 peak=-99,244,2,,,,82,85,
+rejection,144750,real_val,500,blank=1 single=0 peak=1,244,4,,,,82,85,
+rejection,144750,real_val,500,blank=1 single=0 peak=2,242,17,,,,81,84,
+rejection,144750,real_val,500,blank=1 single=0 margin=0.2,230,105,,,,75,52,
+rejection,144750,real_val,500,blank=1 single=0 margin=0.5,207,175,,,,69,41,
+rejection,144750,real_val,500,blank=1 single=0 unfinished=-1,230,52,,,,77,73,
+rejection,144750,real_val,500,blank=1 single=0 unfinished=0,202,141,,,,66,54,
+rejection,144750,real_val,500,blank=1 single=0 combined=-1,235,32,,,,78,79,
+rejection,144750,real_val,500,blank=1 single=0 combined=-2,243,14,,,,81,82,
+rejection,144750,real_val,500,blank=1 single=0.05 peak=-99,245,2,,,,83,86,
+rejection,144750,real_val,500,blank=1 single=0.05 peak=1,245,4,,,,83,86,
+rejection,144750,real_val,500,blank=1 single=0.05 peak=2,243,17,,,,82,85,
+rejection,144750,real_val,500,blank=1 single=0.05 margin=0.2,229,109,,,,75,52,
+rejection,144750,real_val,500,blank=1 single=0.05 margin=0.5,207,176,,,,69,40,
+rejection,144750,real_val,500,blank=1 single=0.05 unfinished=-1,231,52,,,,78,74,
+rejection,144750,real_val,500,blank=1 single=0.05 unfinished=0,203,141,,,,67,56,
+rejection,144750,real_val,500,blank=1 single=0.05 combined=-1,234,47,,,,79,76,
+rejection,144750,real_val,500,blank=1 single=0.05 combined=-2,244,19,,,,82,81,
+rejection,144750,real_val,500,blank=1.5 single=0 peak=-99,244,0,,,,80,90,
+rejection,144750,real_val,500,blank=1.5 single=0 peak=1,244,4,,,,80,90,
+rejection,144750,real_val,500,blank=1.5 single=0 peak=2,242,17,,,,79,89,
+rejection,144750,real_val,500,blank=1.5 single=0 margin=0.2,230,88,,,,75,59,
+rejection,144750,real_val,500,blank=1.5 single=0 margin=0.5,208,170,,,,68,42,
+rejection,144750,real_val,500,blank=1.5 single=0 unfinished=-1,233,38,,,,75,76,
+rejection,144750,real_val,500,blank=1.5 single=0 unfinished=0,205,123,,,,64,54,
+rejection,144750,real_val,500,blank=1.5 single=0 combined=-1,239,26,,,,77,79,
+rejection,144750,real_val,500,blank=1.5 single=0 combined=-2,242,16,,,,79,83,
+rejection,144750,real_val,500,blank=1.5 single=0.05 peak=-99,249,0,,,,83,91,
+rejection,144750,real_val,500,blank=1.5 single=0.05 peak=1,249,4,,,,83,91,
+rejection,144750,real_val,500,blank=1.5 single=0.05 peak=2,247,17,,,,82,90,
+rejection,144750,real_val,500,blank=1.5 single=0.05 margin=0.2,228,87,,,,75,65,
+rejection,144750,real_val,500,blank=1.5 single=0.05 margin=0.5,209,165,,,,68,43,
+rejection,144750,real_val,500,blank=1.5 single=0.05 unfinished=-1,238,39,,,,78,79,
+rejection,144750,real_val,500,blank=1.5 single=0.05 unfinished=0,207,123,,,,66,58,
+rejection,144750,real_val,500,blank=1.5 single=0.05 combined=-1,241,34,,,,78,80,
+rejection,144750,real_val,500,blank=1.5 single=0.05 combined=-2,247,18,,,,82,84,
+rejection,144750,real_val,500,blank=2 single=0 peak=-99,236,0,,,,79,91,
+rejection,144750,real_val,500,blank=2 single=0 peak=1,236,4,,,,79,91,
+rejection,144750,real_val,500,blank=2 single=0 peak=2,234,17,,,,78,89,
+rejection,144750,real_val,500,blank=2 single=0 margin=0.2,229,75,,,,76,63,
+rejection,144750,real_val,500,blank=2 single=0 margin=0.5,209,153,,,,73,50,
+rejection,144750,real_val,500,blank=2 single=0 unfinished=-1,227,36,,,,75,80,
+rejection,144750,real_val,500,blank=2 single=0 unfinished=0,208,110,,,,67,64,
+rejection,144750,real_val,500,blank=2 single=0 combined=-1,231,26,,,,78,84,
+rejection,144750,real_val,500,blank=2 single=0 combined=-2,234,14,,,,79,87,
+rejection,144750,real_val,500,blank=2 single=0.05 peak=-99,239,0,,,,81,94,
+rejection,144750,real_val,500,blank=2 single=0.05 peak=1,239,4,,,,81,94,
+rejection,144750,real_val,500,blank=2 single=0.05 peak=2,237,17,,,,80,92,
+rejection,144750,real_val,500,blank=2 single=0.05 margin=0.2,227,77,,,,76,67,
+rejection,144750,real_val,500,blank=2 single=0.05 margin=0.5,207,159,,,,72,49,
+rejection,144750,real_val,500,blank=2 single=0.05 unfinished=-1,230,36,,,,77,82,
+rejection,144750,real_val,500,blank=2 single=0.05 unfinished=0,210,110,,,,68,65,
+rejection,144750,real_val,500,blank=2 single=0.05 combined=-1,232,35,,,,79,83,
+rejection,144750,real_val,500,blank=2 single=0.05 combined=-2,236,19,,,,81,88,
+rejection,110000,real_val,500,blank=1 single=0 peak=-99,232,0,,,,71,106,
+rejection,110000,real_val,500,blank=1 single=0 peak=1,232,4,,,,71,104,
+rejection,110000,real_val,500,blank=1 single=0 peak=2,229,20,,,,70,101,
+rejection,110000,real_val,500,blank=1 single=0 margin=0.2,214,94,,,,66,75,
+rejection,110000,real_val,500,blank=1 single=0 margin=0.5,197,173,,,,59,53,
+rejection,110000,real_val,500,blank=1 single=0 unfinished=-1,214,57,,,,65,95,
+rejection,110000,real_val,500,blank=1 single=0 unfinished=0,182,150,,,,57,69,
+rejection,110000,real_val,500,blank=1 single=0 combined=-1,221,32,,,,67,99,
+rejection,110000,real_val,500,blank=1 single=0 combined=-2,229,12,,,,69,103,
+rejection,110000,real_val,500,blank=1 single=0.05 peak=-99,231,0,,,,75,107,
+rejection,110000,real_val,500,blank=1 single=0.05 peak=1,231,4,,,,75,105,
+rejection,110000,real_val,500,blank=1 single=0.05 peak=2,227,20,,,,74,101,
+rejection,110000,real_val,500,blank=1 single=0.05 margin=0.2,216,92,,,,67,77,
+rejection,110000,real_val,500,blank=1 single=0.05 margin=0.5,196,171,,,,61,53,
+rejection,110000,real_val,500,blank=1 single=0.05 unfinished=-1,214,57,,,,68,96,
+rejection,110000,real_val,500,blank=1 single=0.05 unfinished=0,185,150,,,,60,68,
+rejection,110000,real_val,500,blank=1 single=0.05 combined=-1,217,50,,,,69,97,
+rejection,110000,real_val,500,blank=1 single=0.05 combined=-2,227,15,,,,73,104,
+rejection,110000,real_val,500,blank=1.5 single=0 peak=-99,236,0,,,,78,110,
+rejection,110000,real_val,500,blank=1.5 single=0 peak=1,236,4,,,,78,108,
+rejection,110000,real_val,500,blank=1.5 single=0 peak=2,232,20,,,,77,103,
+rejection,110000,real_val,500,blank=1.5 single=0 margin=0.2,217,90,,,,71,81,
+rejection,110000,real_val,500,blank=1.5 single=0 margin=0.5,203,153,,,,63,61,
+rejection,110000,real_val,500,blank=1.5 single=0 unfinished=-1,221,45,,,,72,101,
+rejection,110000,real_val,500,blank=1.5 single=0 unfinished=0,193,129,,,,62,81,
+rejection,110000,real_val,500,blank=1.5 single=0 combined=-1,228,26,,,,75,103,
+rejection,110000,real_val,500,blank=1.5 single=0 combined=-2,232,12,,,,76,107,
+rejection,110000,real_val,500,blank=1.5 single=0.05 peak=-99,233,0,,,,78,112,
+rejection,110000,real_val,500,blank=1.5 single=0.05 peak=1,233,4,,,,78,110,
+rejection,110000,real_val,500,blank=1.5 single=0.05 peak=2,230,20,,,,78,104,
+rejection,110000,real_val,500,blank=1.5 single=0.05 margin=0.2,219,86,,,,70,85,
+rejection,110000,real_val,500,blank=1.5 single=0.05 margin=0.5,200,157,,,,62,61,
+rejection,110000,real_val,500,blank=1.5 single=0.05 unfinished=-1,219,45,,,,73,104,
+rejection,110000,real_val,500,blank=1.5 single=0.05 unfinished=0,194,128,,,,63,83,
+rejection,110000,real_val,500,blank=1.5 single=0.05 combined=-1,219,40,,,,73,102,
+rejection,110000,real_val,500,blank=1.5 single=0.05 combined=-2,228,17,,,,75,107,
+rejection,110000,real_val,500,blank=2 single=0 peak=-99,232,0,,,,77,111,
+rejection,110000,real_val,500,blank=2 single=0 peak=1,232,4,,,,77,109,
+rejection,110000,real_val,500,blank=2 single=0 peak=2,230,20,,,,77,102,
+rejection,110000,real_val,500,blank=2 single=0 margin=0.2,223,80,,,,74,80,
+rejection,110000,real_val,500,blank=2 single=0 margin=0.5,211,140,,,,68,62,
+rejection,110000,real_val,500,blank=2 single=0 unfinished=-1,220,38,,,,73,102,
+rejection,110000,real_val,500,blank=2 single=0 unfinished=0,189,132,,,,63,76,
+rejection,110000,real_val,500,blank=2 single=0 combined=-1,225,25,,,,73,104,
+rejection,110000,real_val,500,blank=2 single=0 combined=-2,227,14,,,,74,107,
+rejection,110000,real_val,500,blank=2 single=0.05 peak=-99,232,0,,,,79,114,
+rejection,110000,real_val,500,blank=2 single=0.05 peak=1,232,4,,,,79,112,
+rejection,110000,real_val,500,blank=2 single=0.05 peak=2,229,20,,,,79,105,
+rejection,110000,real_val,500,blank=2 single=0.05 margin=0.2,221,78,,,,73,84,
+rejection,110000,real_val,500,blank=2 single=0.05 margin=0.5,212,135,,,,69,64,
+rejection,110000,real_val,500,blank=2 single=0.05 unfinished=-1,220,37,,,,75,105,
+rejection,110000,real_val,500,blank=2 single=0.05 unfinished=0,193,131,,,,65,78,
+rejection,110000,real_val,500,blank=2 single=0.05 combined=-1,223,32,,,,75,105,
+rejection,110000,real_val,500,blank=2 single=0.05 combined=-2,227,16,,,,76,109,
+pruning,144750,clips,17,beam=32 window=10 blank=1,3,6,35,0.76087,,5,1,0.196
+pruning,144750,clips,17,beam=32 window=8 blank=1,3,6,35,0.76087,,5,1,0.125
+pruning,144750,clips,17,beam=32 window=7 blank=1,3,6,35,0.76087,,5,1,0.097
+pruning,144750,clips,17,beam=24 window=8 blank=1,3,6,35,0.76087,,5,1,0.094
+pruning,144750,clips,17,beam=16 window=8 blank=1,2,5,38,0.82609,,3,2,0.064
+pruning,144750,clips,17,beam=32 window=8 blank=1.5,2,4,36,0.78261,,4,2,0.139
+pruning,144750,real_val,500,beam=32 window=10 blank=1,232,72,270,0.54,,78,72,2.333
+pruning,144750,real_val,500,beam=32 window=8 blank=1,232,72,270,0.54,,78,72,1.535
+pruning,144750,real_val,500,beam=32 window=7 blank=1,232,72,270,0.54,,78,72,1.154
+pruning,144750,real_val,500,beam=24 window=8 blank=1,228,75,274,0.548,,78,73,1.163
+pruning,144750,real_val,500,beam=16 window=8 blank=1,226,73,277,0.554,,76,77,0.791
+pruning,144750,real_val,500,beam=32 window=8 blank=1.5,234,59,267,0.534,,79,79,1.58
+pruning,144750,piper,233,beam=32 window=10 blank=1,109,0,303,0.1301,,147,38,5.506
+pruning,144750,piper,233,beam=32 window=8 blank=1,109,0,305,0.13096,,146,39,3.409
+pruning,144750,piper,233,beam=32 window=7 blank=1,109,0,305,0.13096,,146,39,2.771
+pruning,144750,piper,233,beam=24 window=8 blank=1,105,0,308,0.13225,,146,41,2.592
+pruning,144750,piper,233,beam=16 window=8 blank=1,100,2,353,0.15157,,136,45,1.748
+pruning,144750,piper,233,beam=32 window=8 blank=1.5,113,0,290,0.12452,,147,39,3.554
+combined,144750,clips,17,window=7 single=0.05 margin=0,3,4,35,0.76087,,5,2,
+combined,144750,clips,17,window=7 single=0.05 margin=0.1,3,5,35,0.76087,,5,1,
+combined,144750,clips,17,window=7 single=0.05 margin=0.2,3,6,35,0.76087,,5,1,
+combined,144750,clips,17,window=7 single=0.1 margin=0,3,4,35,0.76087,,5,2,
+combined,144750,clips,17,window=7 single=0.1 margin=0.1,3,5,35,0.76087,,5,2,
+combined,144750,clips,17,window=7 single=0.1 margin=0.2,3,6,35,0.76087,,5,1,
+combined,144750,real_val,500,window=7 single=0.05 margin=0,245,8,257,0.514,,83,86,
+combined,144750,real_val,500,window=7 single=0.05 margin=0.1,235,71,267,0.534,,79,65,
+combined,144750,real_val,500,window=7 single=0.05 margin=0.2,229,113,273,0.546,,75,52,
+combined,144750,real_val,500,window=7 single=0.1 margin=0,244,8,258,0.516,,82,89,
+combined,144750,real_val,500,window=7 single=0.1 margin=0.1,238,52,264,0.528,,79,77,
+combined,144750,real_val,500,window=7 single=0.1 margin=0.2,225,100,277,0.554,,76,59,
+combined,144750,clips,17,window=8 single=0.05 margin=0,3,4,35,0.76087,,5,2,
+combined,144750,clips,17,window=8 single=0.05 margin=0.1,3,5,35,0.76087,,5,1,
+combined,144750,clips,17,window=8 single=0.05 margin=0.2,3,6,35,0.76087,,5,1,
+combined,144750,clips,17,window=8 single=0.1 margin=0,3,4,35,0.76087,,5,2,
+combined,144750,clips,17,window=8 single=0.1 margin=0.1,3,5,35,0.76087,,5,2,
+combined,144750,clips,17,window=8 single=0.1 margin=0.2,3,6,35,0.76087,,5,1,
+combined,144750,real_val,500,window=8 single=0.05 margin=0,245,8,257,0.514,,83,86,
+combined,144750,real_val,500,window=8 single=0.05 margin=0.1,235,71,267,0.534,,79,65,
+combined,144750,real_val,500,window=8 single=0.05 margin=0.2,229,113,273,0.546,,75,52,
+combined,144750,real_val,500,window=8 single=0.1 margin=0,244,8,258,0.516,,82,89,
+combined,144750,real_val,500,window=8 single=0.1 margin=0.1,238,52,264,0.528,,79,77,
+combined,144750,real_val,500,window=8 single=0.1 margin=0.2,225,99,277,0.554,,76,59,
+combined,110000,clips,17,window=7 single=0.05 margin=0,5,2,34,0.73913,,8,2,
+combined,110000,clips,17,window=7 single=0.05 margin=0.1,5,3,34,0.73913,,8,1,
+combined,110000,clips,17,window=7 single=0.05 margin=0.2,5,4,34,0.73913,,8,1,
+combined,110000,clips,17,window=7 single=0.1 margin=0,5,2,34,0.73913,,8,2,
+combined,110000,clips,17,window=7 single=0.1 margin=0.1,5,2,34,0.73913,,8,2,
+combined,110000,clips,17,window=7 single=0.1 margin=0.2,5,4,34,0.73913,,8,1,
+combined,110000,real_val,500,window=7 single=0.05 margin=0,230,10,273,0.546,,75,102,
+combined,110000,real_val,500,window=7 single=0.05 margin=0.1,218,69,285,0.57,,69,87,
+combined,110000,real_val,500,window=7 single=0.05 margin=0.2,216,97,287,0.574,,67,75,
+combined,110000,real_val,500,window=7 single=0.1 margin=0,232,10,271,0.542,,77,100,
+combined,110000,real_val,500,window=7 single=0.1 margin=0.1,226,48,277,0.554,,74,94,
+combined,110000,real_val,500,window=7 single=0.1 margin=0.2,214,90,289,0.578,,69,80,
+combined,110000,clips,17,window=8 single=0.05 margin=0,5,2,34,0.73913,,8,2,
+combined,110000,clips,17,window=8 single=0.05 margin=0.1,5,3,34,0.73913,,8,1,
+combined,110000,clips,17,window=8 single=0.05 margin=0.2,5,4,34,0.73913,,8,1,
+combined,110000,clips,17,window=8 single=0.1 margin=0,5,2,34,0.73913,,8,2,
+combined,110000,clips,17,window=8 single=0.1 margin=0.1,5,2,34,0.73913,,8,2,
+combined,110000,clips,17,window=8 single=0.1 margin=0.2,5,4,34,0.73913,,8,1,
+combined,110000,real_val,500,window=8 single=0.05 margin=0,230,10,273,0.546,,75,102,
+combined,110000,real_val,500,window=8 single=0.05 margin=0.1,218,69,285,0.57,,69,87,
+combined,110000,real_val,500,window=8 single=0.05 margin=0.2,216,97,287,0.574,,67,75,
+combined,110000,real_val,500,window=8 single=0.1 margin=0,232,10,271,0.542,,77,100,
+combined,110000,real_val,500,window=8 single=0.1 margin=0.1,226,48,277,0.554,,74,94,
+combined,110000,real_val,500,window=8 single=0.1 margin=0.2,214,90,289,0.578,,69,80,
+combined,140500,clips,17,window=7 single=0.05 margin=0,5,3,32,0.69565,,6,3,
+combined,140500,clips,17,window=7 single=0.05 margin=0.1,5,4,32,0.69565,,6,3,
+combined,140500,clips,17,window=7 single=0.05 margin=0.2,5,5,32,0.69565,,6,3,
+combined,140500,clips,17,window=7 single=0.1 margin=0,5,3,32,0.69565,,6,3,
+combined,140500,clips,17,window=7 single=0.1 margin=0.1,5,3,32,0.69565,,6,3,
+combined,140500,clips,17,window=7 single=0.1 margin=0.2,5,5,32,0.69565,,6,3,
+combined,140500,clips,17,window=8 single=0.05 margin=0,5,3,32,0.69565,,6,3,
+combined,140500,clips,17,window=8 single=0.05 margin=0.1,5,4,32,0.69565,,6,3,
+combined,140500,clips,17,window=8 single=0.05 margin=0.2,5,5,32,0.69565,,6,3,
+combined,140500,clips,17,window=8 single=0.1 margin=0,5,3,32,0.69565,,6,3,
+combined,140500,clips,17,window=8 single=0.1 margin=0.1,5,3,32,0.69565,,6,3,
+combined,140500,clips,17,window=8 single=0.1 margin=0.2,5,5,32,0.69565,,6,3,

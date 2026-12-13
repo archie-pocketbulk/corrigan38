@@ -36,15 +36,17 @@ def find_entities(runner: Runner, text: str) -> list[Span]:
 
 
 def generate_text(runner: Runner, text: str) -> str:
-    if tv.enabled(runner.task):
-        answer = tv.route(text)
+    remote = tv.enabled(runner.task)
+    if remote:
+        answer = tv.route(text, runner.task)
         if answer is not None:
             return answer
     spans = find_entities(runner, text) if runner.tag else []
     slotted, values = slots.mark(text, spans, runner.entities)
     prompt = runner.tok.prompt(slotted, limit=runner.model.config["T"] - 1)
     reply = runner.tok.decode_field(reference.generate(runner.model, prompt))
-    return slots.fill(reply, values)
+    answer = slots.fill(reply, values)
+    return "[]" if remote and not tv.supported(text, answer) else answer
 
 
 def decide_all(runner: Runner, text: str) -> dict[str, dict[str, float]]:
