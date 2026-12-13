@@ -20,7 +20,7 @@
   <h1>Voice TV Remote</h1>
   <p class="lead">
     Speech-to-text and command models (under 1 MB combined) running locally in your
-    browser—or on a no-PSRAM ESP32-S3.
+    browser. Designed for a no-PSRAM ESP32-S3.
   </p>
 
   <div class="example-banner" id="example-banner">
@@ -72,14 +72,22 @@
   <div class="wrap">
     <p>
       <strong>Under 1 MB models:</strong> 312.5 KB ternary speech model + 114.6 KB packed
-      word list + 482.9 KB ternary text model + 20.9 KB tables (930.9 KB total flash,
-      no PSRAM). Runs in-browser now; ESP32-S3 hardware &amp; 940 nm IR in progress.
+      word list + 364.1 KB ternary text model + 13.1 KB tables (804.3 KB total model data).
+      The 20k speech model runs in your browser. No IR commands are sent.
+    </p>
+    <p class="fine">
+      Training included processed audio from the
+      <a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a> and
+      <a href="https://arxiv.org/abs/1804.03209">Speech Commands by Pete Warden and Google</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>),
+      mixed with <a href="https://freemusicarchive.org/music/Kevin_MacLeod/Jazz_Sampler/Vibe_Ace">Vibe Ace by Kevin MacLeod</a>
+      (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>).
     </p>
     <p class="fine">
       Made with <a href="https://github.com/archie-pocketbulk/corrigan38">corrigan38</a>.
     </p>
   </div>
 </footer>
-<script src="app.js"></script>
+<script src="app.js?v=c2d973a8af96"></script>
 </body>
 </html>

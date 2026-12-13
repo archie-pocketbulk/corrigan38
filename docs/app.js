@@ -7,7 +7,7 @@ const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
 let model, ears, recorder;
 
 async function load() {
-  const bytes = await (await fetch('tv-remote.wasm')).arrayBuffer();
+  const bytes = await (await fetch('tv-remote.wasm?v=e292ea160d6e')).arrayBuffer();
   model = (await WebAssembly.instantiate(bytes)).instance.exports;
   model._initialize();
 }
@@ -93,7 +93,7 @@ async function loadEars(stage) {
   const py = await loadPyodide({ indexURL: PYODIDE });
   await py.loadPackage('numpy');
   stage('Loading the speech model…');
-  const bundle = await fetch('tv-remote-speech.zip');
+  const bundle = await fetch('tv-remote-speech.zip?v=8d910d5828d7');
   if (!bundle.ok) throw new Error('tv-remote-speech.zip is missing');
   py.unpackArchive(await bundle.arrayBuffer(), 'zip');
   py.runPython(`
